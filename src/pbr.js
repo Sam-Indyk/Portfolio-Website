@@ -1,5 +1,6 @@
 // Poly Haven PBR textures (CC0) and a world-space triplanar material helper.
 import * as THREE from "three";
+import { withSource } from "./prefetch.js";
 
 let manager = THREE.DefaultLoadingManager;
 const cache = new Map();
@@ -15,15 +16,18 @@ const ff = navigator.userAgent.match(/firefox\/(\d+)/i);
 const useBitmaps = typeof createImageBitmap !== "undefined" && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent) && !(ff && +ff[1] < 98);
 export function loadTexture(url, onLoad, upright = false) {
   const t = new THREE.Texture();
-  const done = (image) => { t.image = image; t.needsUpdate = true; onLoad?.(t); };
-  if (useBitmaps && !upright) {
-    t.flipY = false;
-    new THREE.ImageBitmapLoader(manager).setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }).load(url, done);
-  } else {
-    manager.itemStart(`${url}#decode`);   // counted until decoded, not just downloaded
-    new THREE.ImageLoader(manager).load(url, (img) => img.decode().catch(() => {}).then(() => done(img)).finally(() => manager.itemEnd(`${url}#decode`)),
-      undefined, () => manager.itemEnd(`${url}#decode`));
-  }
+  if (useBitmaps && !upright) t.flipY = false;
+  // The bytes may already be here (prefetch.js): then the loader reads them from a blob: URL.
+  withSource(url, manager, (src, release) => {
+    const done = (image) => { release(); t.image = image; t.needsUpdate = true; onLoad?.(t); };
+    if (useBitmaps && !upright) {
+      new THREE.ImageBitmapLoader(manager).setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }).load(src, done, undefined, release);
+    } else {
+      manager.itemStart(`${url}#decode`);   // counted until decoded, not just downloaded
+      new THREE.ImageLoader(manager).load(src, (img) => img.decode().catch(() => {}).then(() => done(img)).finally(() => manager.itemEnd(`${url}#decode`)),
+        undefined, () => { release(); manager.itemEnd(`${url}#decode`); });
+    }
+  });
   return t;
 }
 

@@ -50,6 +50,21 @@ Agreed with Sam on 2026-10-29. This replaces the v1 prototype ("stacked slides")
   its shaders and uploads its textures a few milliseconds per frame; fog and environment maps exist from
   the start (adding them later recompiled everything at once). No multi-second freezes in the opening.
 
+## Loading pass (2026-12-21, branch `perf-loading`)
+
+- **Prefetch:** an inline script in `index.html` starts every download before the JS arrives (opening
+  images at high priority, then the rest of the descent at low priority once those are in);
+  `src/prefetch.js` hands the bytes to the loaders, so stages no longer wait on each other's network.
+- **Gate, not lock:** orbit scrolls as soon as the opening shows. Until the descent has loaded and been
+  drawn once offscreen, the page ends at `GATE_T` (just before the dive), with "Loading the descent · n%"
+  in the corner; progress is still measured against the full rail.
+- **Overlap:** the local world is built and its shaders compiled while Austin's imagery is still
+  downloading (only the texture objects are needed); Texas joins the globe once its map is uploaded.
+- **Clouds:** the opening uses the 2k cloud map everywhere; desktops swap in the 4k map after the descent
+  is ready.
+- **Fallbacks:** the Index is written into the HTML at build time (`vite.config.js`) for crawlers and
+  unfurlers; browsers without WebGL get it as the page. `og.jpg` is the link preview.
+
 ## Concept
 
 One continuous 3D scene. Scrolling moves a camera on a fixed cinematic rail
