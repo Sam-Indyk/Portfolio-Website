@@ -31,10 +31,10 @@ export const CUT_T = s(1.62);       // the jump from the orbit band to the local
 export const GATE_T = s(1.15);
 export const SURFACE_T = s(4.23);   // standing in front of the Union
 export const OUTRO_FROM = s(7.24);
-const DEEP = -34.2;                 // the DN600's level (BORE.y, underground.js)
-// Side-on to the DN600 as it breaks into the clearing: its body (cutterhead at x = -1, tail ~1.3 m
+const DEEP = -34.2;                 // the TBM's level (BORE.y, underground.js)
+// Side-on to the TBM as it breaks into the clearing: its body (cutterhead at x = -1, tail ~1.1 m
 // behind) centred in frame.
-const CLOSE = V(-1.65, DEEP + 0.35, CUT + 4.6);
+const CLOSE = V(-1.56, DEEP + 0.35, CUT + 3.7);
 
 const LANDSCAPE = {
   follow: [s(4.5), s(5.15)], back: 22,
@@ -59,10 +59,10 @@ const LANDSCAPE = {
     chaseKey(s(4.5), S_START, 22),
     chaseKey(s(5.15), S_END, 22),
     { t: s(5.45), pos: V(-4, -13.4, CUT + 22), pitch: -1, at: ["tunnel"] },
-    // Straight down to the clearing, where the control station stands, then in on the DN600.
+    // Straight down to the clearing, where the control station stands, then in on the TBM.
     { t: s(5.85), pos: V(2, -24, CUT + 21), pitch: -5 },
     { t: s(6.3), pos: V(2, -31, CUT + 17), pitch: -5, at: ["controls"] },
-    { t: s(6.8), pos: CLOSE.clone().add(V(0, 0.4, 2.9)), pitch: 0, at: ["dn600"] },
+    { t: s(6.8), pos: CLOSE.clone().add(V(0, 0.4, 2.9)), pitch: 0, at: ["tbm"] },
     { t: 1, pos: CLOSE.clone().add(V(0, 0.6, 1.5)), pitch: 3 },   // still closing in, tipped up so it sits under the closing words
   ],
 };
@@ -89,7 +89,7 @@ const PORTRAIT = {
     { t: s(5.5), pos: V(-4, -13.4, CUT + 30), pitch: -1, at: ["tunnel"] },
     { t: s(5.9), pos: V(4, -24, CUT + 28), pitch: -5 },
     { t: s(6.3), pos: V(6, -31, CUT + 24), pitch: -5, at: ["controls"] },
-    { t: s(6.8), pos: CLOSE.clone().add(V(0, 0.5, 6.6)), pitch: 0, at: ["dn600"] },
+    { t: s(6.8), pos: CLOSE.clone().add(V(0, 0.5, 6.6)), pitch: 0, at: ["tbm"] },
     { t: 1, pos: CLOSE.clone().add(V(0, 0.75, 5)), pitch: 3 },
   ],
 };

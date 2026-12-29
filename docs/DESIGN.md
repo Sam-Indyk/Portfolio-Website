@@ -65,6 +65,13 @@ Agreed with Sam on 2026-10-29. This replaces the v1 prototype ("stacked slides")
 - **Fallbacks:** the Index is written into the HTML at build time (`vite.config.js`) for crawlers and
   unfurlers; browsers without WebGL get it as the page. `og.jpg` is the link preview.
 
+## The current machine (2026-12-29)
+
+- The clearing's machine is the UATXcavators' current 20-inch pipe-jacking design (Sam's call), exported
+  from the team's public build app by `tools/tbm_model.py`, exterior parts only. Copy stays general: no
+  design figures, no competition rules. The DN600 is now the "earlier design", kept in its assembly viewer.
+- The Union panel lists past events, from the public list at austinunion.org/events-1.
+
 ## Concept
 
 One continuous 3D scene. Scrolling moves a camera on a fixed cinematic rail

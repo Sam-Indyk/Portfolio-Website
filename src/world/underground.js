@@ -1,7 +1,7 @@
 // Below the plaza, as a cross-section seen side-on throughout. The Loop (The Boring Company): a portal
 // ramp cut down through the lawn east of the plaza, which the camera tracks a car down, and the
 // straight tunnel cut open along the face, with traffic, under colour-changing LED rings. Below it, a
-// clearing (reception pit) that the UATXcavators DN600 breaks into as the scroll drives it across, with
+// clearing (reception pit) that the UATXcavators' machine breaks into as the scroll drives it across, with
 // the team's control station running the operator GUI. Units are metres; the plaza is y = 0, the cut
 // face is z = CUT_Z.
 import * as THREE from "three";
@@ -11,7 +11,7 @@ import { pbr, pbrRepeat, triplanar } from "../pbr.js";
 import { SLAB_W } from "./surface.js";
 import { CUT_Z, TUNNEL, ROAD_Y, RAMP, ROUTE, LENGTH, S_END, rampY } from "./loop.js";
 
-export const BORE = { y: -34.2, r: 0.36, x0: -60, end: -1.0 };   // the DN600's cutterhead stops at x = end
+export const BORE = { y: -34.2, r: 0.27, x0: -60, end: -1.0 };   // the machine's cutterhead stops at x = end
 export const CHAMBER = { x0: -2, x1: 14, y0: -35, y1: -28.4, back: 7, front: 1.2 };
 const DEPTH = 80;                                                // height of the strata face
 
@@ -30,25 +30,24 @@ function ledPanel() {
   return t;
 }
 
-async function loadDN600(base, fetchAs) {
-  const [meta, buf] = await Promise.all([fetchAs(`${base}assets/dn600q.json`, "json"), fetchAs(`${base}assets/dn600q.bin`, "arrayBuffer")]);
+// The UATXcavators' machine from its CAD (tools/tbm_model.py): x along it, the cutting face at 0.
+async function loadTBM(base, fetchAs) {
+  const [meta, buf] = await Promise.all([fetchAs(`${base}assets/tbmq.json`, "json"), fetchAs(`${base}assets/tbmq.bin`, "arrayBuffer")]);
   const root = new THREE.Group(), cutter = new THREE.Group();
+  const finish = {
+    Shell: { color: 0xb8952e, metalness: 0.0, roughness: 0.62 },
+    Cutterhead: { color: 0x6d7176, metalness: 0.9, roughness: 0.36 },
+    Steel: { color: 0xa8adb3, metalness: 0.92, roughness: 0.3 },
+  };
   for (const mm of meta.meshes) {
-    // Positions are uint16 within each mesh's bounding box (see tools/optimize_assets.py).
+    // Positions are uint16 within each mesh's bounding box.
     const q = new Uint16Array(buf, mm.v[0], mm.v[1] * 3), pos = new Float32Array(q.length);
     const lo = mm.lo, span = [0, 1, 2].map((k) => (mm.hi[k] - mm.lo[k]) / 65535);
     for (let i = 0; i < q.length; i++) pos[i] = lo[i % 3] + q[i] * span[i % 3];
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setIndex(new THREE.BufferAttribute(mm.i32 ? new Uint32Array(buf, mm.i[0], mm.i[1]) : new Uint16Array(buf, mm.i[0], mm.i[1]), 1));
-    g.computeVertexNormals();
-    // CAD colours identify parts, not finishes: shell painted, cutterhead/bearings machined steel.
-    const rubber = new THREE.Color(mm.color).getHSL({}).l < 0.22;
-    const finish = rubber ? { color: 0x1c1d1f, metalness: 0.0, roughness: 0.7 }
-      : ["Shell weldment", "Thrust ring", "Jacking cylinders"].includes(mm.group) ? { color: 0xb8952e, metalness: 0.0, roughness: 0.62 }
-      : mm.group === "Cutterhead" ? { color: 0x6d7176, metalness: 0.9, roughness: 0.36 }
-      : { color: 0xa8adb3, metalness: 0.92, roughness: 0.3 };
-    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ ...finish, envMapIntensity: 1.0 }));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, mm.i[0], mm.i[1]), 1));
+    const mesh = new THREE.Mesh(toCreasedNormals(g, 0.6), new THREE.MeshStandardMaterial(finish[mm.group]));
     mesh.castShadow = mesh.receiveShadow = true;
     (mm.group === "Cutterhead" ? cutter : root).add(mesh);
   }
@@ -516,7 +515,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   };
   let free = null, lastD = 0;   // once the camera lets the car go: { d, at }
 
-  // ---------- the clearing: a reception pit the DN600 breaks into ----------
+  // ---------- the clearing: a reception pit the machine breaks into ----------
   const C = CHAMBER, CW = C.x1 - C.x0, CH = C.y1 - C.y0;
   const bz = CUT_Z + BORE.r + 0.06;
   const conc = pbr("brushed_concrete_2", 1, base);
@@ -539,10 +538,10 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   roomLight.position.set((C.x0 + C.x1) / 2, C.y1 - 0.7, CUT_Z - 3);
   group.add(roomLight);
   // Reception cradle the machine drives out onto.
-  const cradleTop = BORE.y - BORE.r - 0.06;
+  const cradleTop = BORE.y - 0.29;   // its rails just touch the shell
   group.add(new THREE.Mesh(mergeGeometries([
-    ...[-0.24, 0.24].map((dz) => new THREE.BoxGeometry(3, 0.12, 0.1).translate(C.x0 + 1.5, cradleTop, bz + dz)),
-    ...[0, 1.45, 2.9].map((dx) => new THREE.BoxGeometry(0.1, cradleTop - C.y0, 0.7).translate(C.x0 + 0.05 + dx, (cradleTop + C.y0) / 2, bz)),
+    ...[-0.16, 0.16].map((dz) => new THREE.BoxGeometry(3, 0.12, 0.1).translate(C.x0 + 1.5, cradleTop, bz + dz)),
+    ...[0, 1.45, 2.9].map((dx) => new THREE.BoxGeometry(0.1, cradleTop - C.y0, 0.5).translate(C.x0 + 0.05 + dx, (cradleTop + C.y0) / 2, bz)),
   ]), steel));
   // Broken rock on the floor below where it comes through.
   const rubbleG = [];
@@ -617,20 +616,20 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   const screenAt = display.getWorldPosition(new THREE.Vector3());
   pickables.push({ id: "controls", object: station, focus: { pos: screenAt.clone().add(new THREE.Vector3(-0.55, 0.05, 1.6)), target: screenAt.clone() } });
 
-  // ---------- the DN600, boring toward the clearing ----------
+  // ---------- the machine, boring toward the clearing ----------
   const bore = halfTube(BORE.r + 0.02, 1, "x", new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 1, side: THREE.DoubleSide }));
   group.add(bore);   // stretched each frame from the launch side to the machine
-  // The machine: model x spans -0.13 m (cutterhead) to +1.15 m (tail); turned to drive along +x, in
+  // The machine: model x spans -0.14 m (cutter tips) to +1.0 m (tail); turned to drive along +x, in
   // line with its bore and pipe string.
-  const { root: dn, cutter } = await loadDN600(base, fetchAs);
-  dn.rotation.y = Math.PI;
+  const { root: model, cutter } = await loadTBM(base, fetchAs);
+  model.rotation.y = Math.PI;
   const tbm = new THREE.Group();
-  tbm.add(dn);
+  tbm.add(model);
   group.add(tbm);
-  const TAIL = 1.15 + 0.13;
-  // Concrete jacking pipes pushed in behind it, ending at the machine's tail.
-  const PIPE = 2.05, NP = Math.ceil((BORE.end - BORE.x0) / PIPE) + 2;
-  const pipes = new THREE.InstancedMesh(new THREE.CylinderGeometry(BORE.r - 0.05, BORE.r - 0.05, 2.0, 32).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x77726a, roughness: 0.9 }), NP);
+  const TIP = 0.14, TAIL = 1.0 + TIP;
+  // Short steel jacking pipes pushed in behind it, ending at the machine's tail.
+  const PIPE = 0.46, NP = Math.ceil((BORE.end - BORE.x0) / PIPE) + 2;
+  const pipes = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.254, 0.254, 0.45, 40).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5d5752, metalness: 0.55, roughness: 0.6 }), NP);
   pipes.castShadow = pipes.receiveShadow = true;
   pipes.frustumCulled = false;
   group.add(pipes);
@@ -654,7 +653,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   spoil.frustumCulled = false;
   group.add(spoil);
   const bits = Array.from({ length: NS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }));
-  pickables.push({ id: "dn600", object: tbm, dynamic: true, focus: { pos: new THREE.Vector3(0.9, BORE.y + 0.45, CUT_Z + 2.6), target: new THREE.Vector3(BORE.end - 0.5, BORE.y, bz) } });
+  pickables.push({ id: "tbm", object: tbm, dynamic: true, focus: { pos: new THREE.Vector3(-0.35, BORE.y + 0.3, CUT_Z + 2.9), target: new THREE.Vector3(BORE.end - 0.35, BORE.y, bz) } });
 
   // A lamp that travels with the camera below ground, so whatever part of the face is in view is lit.
   const headlamp = new THREE.PointLight(0xffe2c0, 0, 70, 1.3);
@@ -663,7 +662,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   let lastX = BORE.x0, spin = 0, lastScreen = 0;
   return {
     group, pickables, envMap,
-    // drive: 0..1, how far the DN600 has come; loopS: the followed car's place on the route (arc
+    // drive: 0..1, how far the machine has come; loopS: the followed car's place on the route (arc
     // fraction). main.js maps the scroll to both.
     update(t, camera, drive = 1, loopS = S_END) {
       const dt = 1 / 60;
@@ -686,12 +685,12 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
       const x = THREE.MathUtils.lerp(BORE.x0 + 20, BORE.end, drive);
       const speed = Math.abs(x - lastX) / dt;
       lastX = x;
-      tbm.position.set(x - 0.13, BORE.y, bz);
+      tbm.position.set(x - TIP, BORE.y, bz);
       const boreEnd = Math.min(x, C.x0);
       bore.position.set((BORE.x0 + boreEnd) / 2, BORE.y, bz);
       bore.scale.set(1, boreEnd - BORE.x0, 1);
       let n = 0;
-      for (let px = x - TAIL; px > BORE.x0 && n < NP; px -= PIPE) pipes.setMatrixAt(n++, m.compose(new THREE.Vector3(px - 1.0, BORE.y, bz), q0, one));
+      for (let px = x - TAIL; px > BORE.x0 && n < NP; px -= PIPE) pipes.setMatrixAt(n++, m.compose(new THREE.Vector3(px - PIPE / 2, BORE.y, bz), q0, one));
       pipes.count = n;
       pipes.instanceMatrix.needsUpdate = true;
       spin += dt * (0.6 + Math.min(speed, 6) * 2.5);

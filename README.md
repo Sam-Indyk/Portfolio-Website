@@ -29,13 +29,13 @@ Debug hooks: `?t=0.5` jumps the scroll rail, and `?open=union` opens a panel (`?
 | `src/world/terrain.js` | Real Austin elevation and aerial imagery out to the horizon, lawn detail and water by near-infrared masks |
 | `src/world/polytopia.js` | Polytopia-Zero island above the clouds, replaying a real game move by move |
 | `src/world/surface.js` | Austin Union chamber (banner and lecterns for the vote), White House, rotunda, trees |
-| `src/world/underground.js` | Strata, the Loop with traffic (TBC), the clearing with the control station's GUI, DN600 from CadQuery breaking through |
+| `src/world/underground.js` | Strata, the Loop with traffic (TBC), the clearing with the control station's GUI, the UATXcavators' machine from its CAD breaking through |
 | `src/union.js`, `src/votes.js` | The Union's motions and votes; tallies in Supabase |
 | `src/eigen.js` | Eigen-decomposition panel for any sky galaxy |
 | `src/content.js` | All copy, including the Union's motions |
 | `supabase/migrations/` | The vote tables and functions |
 | `public/demos/` | Deblurring app, DN600 assembly viewer, Polytopia-Zero replays, legacy EigenGalaxy explorer |
-| `tools/` | Asset builders (galaxy atlas, DN600 binary, Earth textures, Poly Haven fetch, Austin terrain, Polytopia game) |
+| `tools/` | Asset builders (galaxy atlas, TBM model, Earth textures, Poly Haven fetch, Austin terrain, Polytopia game) |
 
 ## Regenerating assets
 

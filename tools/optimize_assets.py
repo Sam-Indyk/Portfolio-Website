@@ -9,10 +9,7 @@ Shrink the site's runtime assets (run after the other asset tools):
   seen. Not the rock face's (cliff_side): it is seen close up and visibly softens.
 - sky-1k.hdr -> 512 x 256, same name. It is never shown, only turned into the plaza's soft reflections
   and ambient light (sky-backdrop.webp is the visible sky).
-- dn600.bin (float32 positions, uint32 indices) -> dn600q.bin: positions quantized to uint16 within
-  each mesh's bounding box (0.02 mm steps on a 1.3 m machine) and uint16 indices where they fit.
 """
-import json
 from pathlib import Path
 
 import numpy as np
@@ -135,24 +132,3 @@ if rgb.shape[1] > 512:
     before = sky.stat().st_size
     write_hdr(sky, rgb.reshape(256, 2, 512, 2, 3).mean((1, 3)))
     print(f"sky-1k.hdr: {before/1e6:.2f} -> {sky.stat().st_size/1e6:.2f} MB")
-
-# ---- DN600 ----
-meta = json.loads((A / "dn600.json").read_text())
-buf = (A / "dn600.bin").read_bytes()
-chunks, meshes, off = [], [], 0
-for m in meta["meshes"]:
-    v = np.frombuffer(buf, np.float32, m["v"][1] * 3, m["v"][0]).reshape(-1, 3)
-    i = np.frombuffer(buf, np.uint32, m["i"][1], m["i"][0])
-    lo, hi = v.min(0), v.max(0)
-    q = np.round((v - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype(np.uint16)
-    idx = i.astype(np.uint16) if len(v) <= 65535 else i
-    vb, ib = q.tobytes(), idx.tobytes()
-    pad = (-len(vb)) % 4
-    entry = {**{k: m[k] for k in ("color", "group")}, "lo": lo.tolist(), "hi": hi.tolist(),
-             "v": [off, len(v)], "i": [off + len(vb) + pad, len(idx)], "i32": idx.dtype == np.uint32}
-    chunks += [vb, b"\0" * pad, ib, b"\0" * ((-len(ib)) % 4)]
-    off += len(vb) + pad + len(ib) + ((-len(ib)) % 4)
-    meshes.append(entry)
-(A / "dn600q.bin").write_bytes(b"".join(chunks))
-(A / "dn600q.json").write_text(json.dumps({"units": "mm", "quantized": True, "meshes": meshes}))
-print(f"dn600: {len(buf)/1e6:.2f} -> {off/1e6:.2f} MB")
