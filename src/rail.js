@@ -26,6 +26,9 @@ function chaseKey(t, sr, back) {
 }
 
 export const CUT_T = s(1.62);       // the jump from the orbit band to the local sky
+// While the descent is still loading, scrolling stops here: past the orbit stops, as the camera tips
+// toward the globe but before the dive closes in (so the 2k opening clouds and the plain globe hold up).
+export const GATE_T = s(1.15);
 export const SURFACE_T = s(4.23);   // standing in front of the Union
 export const OUTRO_FROM = s(7.24);
 const DEEP = -34.2;                 // the DN600's level (BORE.y, underground.js)

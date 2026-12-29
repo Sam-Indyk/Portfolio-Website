@@ -108,15 +108,16 @@ export function buildSpace({ textures, galaxyMeta, isMobile, portrait = false })
   const earthFade = { value: 1 }, skyFade = { value: 1 }, haze = { value: 0 }, texasOn = { value: 0 };
   const texasMap = { value: null }, texasBox = { value: new THREE.Vector4(-180, -179, -90, -89) };
   const shared = { sunDir: { value: SUN_SPACE }, shift: { value: 0 }, fade: earthFade };
+  const cloudMap = { value: textures.clouds };   // shared by the ground (cloud shadows) and the cloud shell
 
   // ---------- Earth ----------
   const seg = isMobile ? 128 : 256;
   const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH.r, seg, seg / 2), new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: earthFrag, transparent: true,
-    uniforms: { ...shared, haze, texasOn, texasMap, texasBox, dayMap: { value: textures[`day-${res}`] }, specMap: { value: textures["specular-2k"] }, cloudMap: { value: textures[`clouds-${res}`] } },
+    uniforms: { ...shared, haze, texasOn, texasMap, texasBox, dayMap: { value: textures[`day-${res}`] }, specMap: { value: textures["specular-2k"] }, cloudMap },
   }));
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(EARTH.r * 1.003, seg, seg / 2), new THREE.ShaderMaterial({
-    vertexShader: vert, fragmentShader: cloudFrag, transparent: true, depthWrite: false, uniforms: { ...shared, cloudMap: { value: textures[`clouds-${res}`] } },
+    vertexShader: vert, fragmentShader: cloudFrag, transparent: true, depthWrite: false, uniforms: { ...shared, cloudMap },
   }));
   const atmo = new THREE.Mesh(new THREE.SphereGeometry(EARTH.r * 1.012, seg, seg / 2), new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: atmoFrag, side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, uniforms: shared,
@@ -347,6 +348,8 @@ export function buildSpace({ textures, galaxyMeta, isMobile, portrait = false })
     setFade(earth, sky) { earthFade.value = earth; skyFade.value = sky; },
     setHaze(v) { haze.value = v; },
     // The regional Texas map arrives with the rest of the scene, after the opening frame.
+    // The sharper cloud map that desktops load with the rest of the scene.
+    setClouds(tex) { cloudMap.value = tex; },
     setTexas(tex, box) { texasMap.value = tex; texasBox.value.set(box.lon[0], box.lon[1], box.lat[0], box.lat[1]); texasOn.value = 1; },
     // pointer: smoothed cursor in [-1, 1] (x right, y down), or null on touch screens.
     update(t, pointer) {

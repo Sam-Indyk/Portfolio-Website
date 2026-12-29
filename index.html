@@ -4,11 +4,51 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Samuel Indyk</title>
-  <meta name="description" content="Samuel Indyk. From orbit to underground.">
+  <meta name="description" content="Samuel Indyk: University of Austin, The Boring Company, Austin Union. From orbit to underground.">
+  <link rel="canonical" href="https://samuelindyk.com/">
+  <meta property="og:type" content="website">
   <meta property="og:title" content="Samuel Indyk">
   <meta property="og:description" content="From orbit to underground.">
-  <meta property="og:url" content="https://samuelindyk.com">
+  <meta property="og:url" content="https://samuelindyk.com/">
+  <meta property="og:image" content="https://samuelindyk.com/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#030406">
+  <script type="application/ld+json">
+    {"@context": "https://schema.org", "@type": "Person", "name": "Samuel Indyk", "url": "https://samuelindyk.com/",
+     "affiliation": "University of Austin", "worksFor": "The Boring Company",
+     "sameAs": ["https://www.linkedin.com/in/samuel-indyk-b790b1272/", "https://github.com/Sam-Indyk"]}
+  </script>
+  <script>
+    // Runs before any of the site's JavaScript has downloaded. Starts every download the descent needs
+    // right away, so the network never sits idle between loading stages: the opening's images first,
+    // then (once those are in) everything below the clouds. src/prefetch.js hands the results to the
+    // loaders; anything not listed here is simply fetched when it's asked for.
+    (() => {
+      const gl = document.createElement("canvas");
+      if (!(gl.getContext("webgl2") || gl.getContext("webgl"))) { document.documentElement.classList.add("no-webgl"); return; }
+      const mobile = matchMedia("(pointer: coarse)").matches || innerWidth < 700, A = "/assets/", pending = new Map(), asked = new Set();
+      const get = (path, priority) => {
+        if (asked.has(A + path)) return null;   // the site already fetched it itself
+        const p = fetch(A + path, { priority }).then((r) => (r.ok ? r.blob() : null), () => null);
+        pending.set(A + path, p);
+        return p;
+      };
+      window.__pf = (url) => { const p = pending.get(url); pending.delete(url); asked.add(url); return p; };
+      const opening = [`earth/day-${mobile ? "2k" : "4k"}.webp`, "earth/clouds-2k.webp", "earth/specular-2k.webp", "galaxies.webp", "galaxies.json"];
+      const tex = { sparse_grass: "diff", precast_stone_paving: "diff", painted_plaster_wall: "diff rough", wood_floor: "diff rough",
+        cliff_side: "diff nor rough", brushed_concrete_2: "diff nor rough", asphalt_02: "diff nor rough" };
+      const rest = ["sky-1k.hdr", "sky-backdrop.json", "sky-backdrop.webp", "au-seal.webp", `austin/naip-far${mobile ? "-2k" : ""}.webp`,
+        "austin/naip-near.webp", "austin/naip-plaza.webp", "austin/mask-near.webp", "austin/mask-far.webp", "austin/texas.webp",
+        "austin/austin.json", "austin/dem.bin", "polytopia-game.json", "dn600q.json", "dn600q.bin",
+        ...Object.entries(tex).flatMap(([id, maps]) => maps.split(" ").map((m) => `tex/${id}/${m}.webp`))];
+      // Last, and only on desktops: the 4k cloud map, swapped in once the descent is ready.
+      Promise.all(opening.map((p) => get(p, "high")))
+        .then(() => Promise.all(rest.map((p) => get(p, "low"))))
+        .then(() => { if (!mobile) get("earth/clouds-4k.webp", "low"); });
+    })();
+  </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23030406'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23f2efe8' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +71,7 @@
       <a href="/assets/Samuel_Indyk_Resume.pdf" target="_blank" rel="noopener">Résumé</a>
       <button id="hero-index">Index</button>
     </nav>
-    <a href="#" id="hero-down" class="mono"><span id="hero-down-text">Loading the descent</span></a>
+    <a href="#" id="hero-down" class="mono"><span id="hero-down-text">Scroll to descend ↓</span></a>
   </section>
 
   <!-- demo theatre -->
@@ -69,6 +109,7 @@
   <footer class="chrome bottom">
     <span id="zone" class="mono">Low Earth orbit · 408 km</span>
     <span class="mono hint" id="hint">Scroll</span>
+    <span class="mono gate" id="gate" aria-live="polite"></span>
   </footer>
 
   <!-- hover reticle -->
@@ -90,7 +131,8 @@
     <div class="index-inner">
       <button class="close link" id="index-close">Close <kbd>Esc</kbd></button>
       <h2 class="serif">Index</h2>
-      <ol id="index-list"></ol>
+      <p class="no-webgl-note">This browser can't show the 3D descent, so here is everything in it.</p>
+      <ol id="index-list"><!-- index --></ol>
       <div class="index-contact">
         <a class="link" href="mailto:samuel.m.indyk@gmail.com">samuel.m.indyk@gmail.com</a>
         <a class="link" href="https://www.linkedin.com/in/samuel-indyk-b790b1272/" target="_blank" rel="noopener">LinkedIn</a>
@@ -103,6 +145,7 @@
 
   <div id="loader" class="mono"><span id="loader-text">Loading</span></div>
   <div id="scroll-space"></div>
+  <div id="scroll-probe" aria-hidden="true"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
