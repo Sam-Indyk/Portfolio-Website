@@ -10,7 +10,10 @@ Built with Vite, three.js, GSAP and Lenis.
 npm install
 npm run dev        # http://127.0.0.1:5173
 npm run build      # -> dist/
+npm run test:smoke # opens dist/ in headless Chrome and scrolls through it
 ```
+
+Pull requests to `main` run the build and the smoke test (`.github/workflows/check.yml`).
 
 Debug hooks: `?t=0.5` jumps the scroll rail, and `?open=union` opens a panel (`?open=galaxy&g=3` opens galaxy #3).
 
