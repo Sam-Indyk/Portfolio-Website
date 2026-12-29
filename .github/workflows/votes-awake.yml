@@ -1,0 +1,25 @@
+name: Keep the Union votes awake
+
+# Supabase pauses a free project after a week without database activity, which takes the Austin Union
+# votes down. Reading the tallies a few times a day keeps it active, and this fails if they stop answering.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tallies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the tallies
+        run: |
+          api=$(sed -n 's/^const API = "\(.*\)";$/\1/p' src/votes.js)
+          key=$(sed -n 's/^const KEY = "\(.*\)";$/\1/p' src/votes.js)
+          curl --fail-with-body -sS --retry 3 --retry-all-errors --max-time 30 -X POST "${api}union_tallies" \
+            -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{}' |
+            jq -e 'length > 0'
