@@ -42,7 +42,7 @@ for name, w in [("galaxies.jpg", None), ("sky-backdrop.jpg", None), ("au-seal.pn
         webp(A / name, max_w=w, quality=88)
 
 # ---- half-size detail maps ----
-HALF = ["asphalt_02/nor", "asphalt_02/rough", "brushed_concrete_2/nor"]
+HALF = ["asphalt_02/nor", "asphalt_02/rough"]
 
 
 def halve(f: Path):

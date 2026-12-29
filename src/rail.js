@@ -2,10 +2,10 @@
 // happens while the haze veil covers the screen: the orbit band (around the globe), then the local
 // world (the sky over Austin, the plaza and the ground beneath it). The camera faces west (-z), into
 // the sunset; pitch tips it down during the descent and levels it out at the plaza. Going below
-// ground, it tails a car down the Loop's portal ramp (loop.js) instead of following keys.
+// ground it sinks straight down in front of the cross-section, from the Union's lawn to the Loop.
 import * as THREE from "three";
 import { EARTH, AUSTIN_DIR } from "./world/space.js";
-import { CUT_Z as CUT, S_START, S_END, chase } from "./world/loop.js";
+import { CUT_Z as CUT } from "./world/loop.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -19,12 +19,6 @@ function dive(from, k) {
   const d = AUSTIN.clone().sub(pos);
   return { pos, pitch: THREE.MathUtils.radToDeg(Math.atan2(d.y, -d.z)) };
 }
-// A key that sits on the tracking camera at arc fraction sr of the Loop route.
-function chaseKey(t, sr, back) {
-  const c = chase(sr, back);
-  return { t, pos: c.pos, pitch: c.pitch, yaw: c.yaw };
-}
-
 export const CUT_T = s(1.62);       // the jump from the orbit band to the local sky
 // While the descent is still loading, scrolling stops here: past the orbit stops, as the camera tips
 // toward the globe but before the dive closes in (so the 2k opening clouds and the plain globe hold up).
@@ -37,7 +31,7 @@ const DEEP = -34.2;                 // the TBM's level (BORE.y, underground.js)
 const CLOSE = V(-1.56, DEEP + 0.35, CUT + 3.7);
 
 const LANDSCAPE = {
-  follow: [s(4.5), s(5.15)], back: 22,
+  cut: [s(4.25), s(4.37)],
   keys: [
     { t: 0, pos: V(0, 600, 95), pitch: -3 },
     { t: s(0.72), pos: V(0, 535, 75), pitch: -4, at: ["iscr", "telescope", "capsule", "galaxy"] },
@@ -53,12 +47,11 @@ const LANDSCAPE = {
     { t: s(3.33), pos: V(0, 520, 1650), pitch: -19 },
     { t: s(3.78), pos: V(0, 70, 290), pitch: -8 },
     { t: SURFACE_T, pos: V(0, 4.2, 36), pitch: 2.5, at: ["union", "whitehouse", "rotunda"] },
-    // Into the ground, never turning from the cut face: slide east over the lawn to the Loop's ramp,
-    // track a car down it side-on as the lawn falls away above, and let it drive on into the tunnel.
-    { t: s(4.36), pos: V(48, 5.5, CUT + 21), pitch: -6 },
-    chaseKey(s(4.5), S_START, 22),
-    chaseKey(s(5.15), S_END, 22),
-    { t: s(5.45), pos: V(-4, -13.4, CUT + 22), pitch: -1, at: ["tunnel"] },
+    // Into the ground: ease back from the Union and sink, never turning from the cut face, so the lawn,
+    // the rock layers and then the Loop rise past in one straight move.
+    { t: s(4.48), pos: V(0, 3.6, CUT + 17), pitch: -3 },
+    { t: s(4.95), pos: V(0, -5.5, CUT + 21), pitch: -3 },
+    { t: s(5.45), pos: V(0, -13.3, CUT + 18), pitch: -1, at: ["tunnel"] },
     // Straight down to the clearing, where the control station stands, then in on the TBM.
     { t: s(5.85), pos: V(2, -24, CUT + 21), pitch: -5 },
     { t: s(6.3), pos: V(2, -31, CUT + 17), pitch: -5, at: ["controls"] },
@@ -69,7 +62,7 @@ const LANDSCAPE = {
 // Phones: the orbit band is laid out taller (see space.js); on the surface the camera pans along
 // the row, one building at a time, so nothing is shrunk to fit a narrow screen.
 const PORTRAIT = {
-  follow: [s(4.62), s(5.24)], back: 30,
+  cut: [s(4.42), s(4.56)],
   keys: [
     { t: 0, pos: V(0, 600, 120), pitch: -3 },
     { t: s(0.81), pos: V(0, 532, 120), pitch: -4, at: ["iscr", "telescope", "capsule", "galaxy"] },
@@ -83,10 +76,10 @@ const PORTRAIT = {
     { t: s(3.33), pos: V(0, 520, 1650), pitch: -19 },
     { t: s(3.69), pos: V(-60, 18, 110), pitch: -2, yaw: -1, at: ["whitehouse"] },
     { t: SURFACE_T, pos: V(0, 6, 76), pitch: 4, at: ["union"] },
-    { t: s(4.4), pos: V(35, 8, 50), pitch: -1, yaw: 6, at: ["rotunda"] },
-    chaseKey(s(4.62), S_START, 30),
-    chaseKey(s(5.24), S_END, 30),
-    { t: s(5.5), pos: V(-4, -13.4, CUT + 30), pitch: -1, at: ["tunnel"] },
+    { t: s(4.4), pos: V(14, 7, 62), pitch: 0, yaw: 16, at: ["rotunda"] },
+    { t: s(4.7), pos: V(4, 3, CUT + 27), pitch: -3 },
+    { t: s(5.1), pos: V(2, -6, CUT + 27), pitch: -3 },
+    { t: s(5.5), pos: V(0, -13.4, CUT + 24), pitch: -1, at: ["tunnel"] },
     { t: s(5.9), pos: V(4, -24, CUT + 28), pitch: -5 },
     { t: s(6.3), pos: V(6, -31, CUT + 24), pitch: -5, at: ["controls"] },
     { t: s(6.8), pos: CLOSE.clone().add(V(0, 0.5, 6.6)), pitch: 0, at: ["tbm"] },
@@ -100,8 +93,7 @@ export class Rail {
     // the local world is framed by distance, not by a flat band).
     const zScale = portrait ? 1 : Math.min(1.5, Math.max(1, 1.5 / aspect));
     const layout = portrait ? PORTRAIT : LANDSCAPE;
-    this.follow = layout.follow;
-    this.back = layout.back;
+    this.cut = layout.cut;   // while the lawn in front of the section is taken away, before it's in view
     this.keys = layout.keys.map((k) => ({
       yaw: 0, ...k, pos: k.t <= s(1.08) ? V(k.pos.x, k.pos.y, k.pos.z * zScale) : k.pos.clone(),
     }));
@@ -124,20 +116,7 @@ export class Rail {
     return k ? k.t : 0;
   }
 
-  // Where the followed car is along the Loop route at t (eased, so it pulls away and arrives gently).
-  loopS(t) {
-    const [a, b] = this.follow;
-    const f = THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
-    return S_START + (S_END - S_START) * (f * 0.3 + smooth(f) * 0.7);
-  }
-
   pose(t) {
-    const [fa, fb] = this.follow;
-    if (t > fa && t < fb) {
-      const c = chase(this.loopS(t), this.back), pitch = THREE.MathUtils.degToRad(c.pitch);
-      const target = c.pos.clone().add(V(0, Math.sin(pitch) * 100, -Math.cos(pitch) * 100));
-      return { pos: c.pos, target, zone: c.car.y > -1 ? "Austin, Texas · The Loop" : `The Loop · −${Math.round(-c.car.y)} m`, local: true };
-    }
     const st = this.stretches.findLast((x) => t >= x.keys[0].t) || this.stretches[0];
     const keys = st.keys, n = keys.length;
     let i = 0;
@@ -158,6 +137,7 @@ export class Rail {
     else if (pos.y > 2400) zone = `Austin, Texas · ${(pos.y / 1000).toFixed(1)} km`;
     else if (pos.y > 30) zone = `Austin, Texas · ${Math.round(pos.y / 10) * 10} m`;
     else if (pos.y > 0) zone = "Austin, Texas";
+    else if (pos.y < -10 && pos.y > -17) zone = `The Loop · −${Math.round(-pos.y)} m`;
     else zone = `Below ground · −${Math.round(-pos.y)} m`;
     return { pos, target, zone, local };
   }

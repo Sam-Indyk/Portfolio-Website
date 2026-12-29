@@ -16,7 +16,7 @@ TEXTURES = {
     "painted_plaster_wall": ["diff", "rough"],
     "precast_stone_paving": ["diff"],
     "wood_floor": ["diff", "rough"],
-    "brushed_concrete_2": ["diff", "nor", "rough"],
+    "brushed_concrete_2": ["diff", "rough"],
     "asphalt_02": ["diff", "nor", "rough"],
     "cliff_side": ["diff", "nor", "rough"],
 }

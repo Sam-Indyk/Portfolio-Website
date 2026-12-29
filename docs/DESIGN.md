@@ -72,6 +72,20 @@ Agreed with Sam on 2026-10-29. This replaces the v1 prototype ("stacked slides")
   design figures, no competition rules. The DN600 is now the "earlier design", kept in its assembly viewer.
 - The Union panel lists past events, from the public list at austinunion.org/events-1.
 
+## Graphics pass (2026-12-29)
+
+- **Way underground:** no ramp. From the Union the camera eases back and sinks straight down in front of
+  the cut face: lawn, rock layers, then the Loop, with traffic already streaming through it.
+- **Rock:** drawn as formations with wavy contacts, laminations and a pebble bed, lit from the tunnel and
+  the pit; the cliff photo supplies only grain. The Loop's lining is plain pale concrete.
+- **Reception pit:** cast concrete with an arched opening, string lamps, a gantry crane (desktop) and a
+  stack of the machine's own steel pipes.
+- **Union:** limestone, panelled walnut, uplights drawn in the stone's shader (no extra lamps), paving in
+  a running bond.
+- **Lawn and trees:** an even mown lawn replaces the photo near the plaza; instanced blades grow where
+  the vegetation mask says lawn (90k tufts, 26k on phones). Trees have branches and lobed crowns.
+- No new downloads.
+
 ## Concept
 
 One continuous 3D scene. Scrolling moves a camera on a fixed cinematic rail

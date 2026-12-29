@@ -1,5 +1,4 @@
-// Below the plaza, as a cross-section seen side-on throughout. The Loop (The Boring Company): a portal
-// ramp cut down through the lawn east of the plaza, which the camera tracks a car down, and the
+// Below the plaza, as a cross-section seen side-on throughout. The Loop (The Boring Company): a
 // straight tunnel cut open along the face, with traffic, under colour-changing LED rings. Below it, a
 // clearing (reception pit) that the UATXcavators' machine breaks into as the scroll drives it across, with
 // the team's control station running the operator GUI. Units are metres; the plaza is y = 0, the cut
@@ -7,13 +6,22 @@
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { glowMap } from "../textures.js";
-import { pbr, pbrRepeat, triplanar } from "../pbr.js";
+import { pbr, pbrRepeat, triplanar, neutral } from "../pbr.js";
 import { SLAB_W } from "./surface.js";
-import { CUT_Z, TUNNEL, ROAD_Y, RAMP, ROUTE, LENGTH, S_END, rampY } from "./loop.js";
+import { CUT_Z, TUNNEL, ROAD_Y } from "./loop.js";
 
 export const BORE = { y: -34.2, r: 0.27, x0: -60, end: -1.0 };   // the machine's cutterhead stops at x = end
 export const CHAMBER = { x0: -2, x1: 14, y0: -35, y1: -28.4, back: 7, front: 1.2 };
+const ARCH = 1.6;                                                // radius of the clearing's top corners
 const DEPTH = 80;                                                // height of the strata face
+
+const NOISE_GLSL = /* glsl */ `
+  float sh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float sn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y);
+  }`;
 
 function ledPanel() {
   const c = document.createElement("canvas");
@@ -247,30 +255,47 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   // ---------- strata: the cut face, in bands that change with depth; open where the clearing is ----------
   const SW = SLAB_W, SH = DEPTH;
   const cliff = pbrRepeat("cliff_side", SW / 9, SH / 9, base);
-  const strata = new THREE.MeshStandardMaterial({ ...cliff, normalScale: new THREE.Vector2(0.9, 0.9), color: 0xffffff, roughness: 1, envMapIntensity: 0.1 });
+  const strata = new THREE.MeshStandardMaterial({ ...cliff, normalScale: new THREE.Vector2(0.4, 0.4), color: 0xffffff, roughness: 1, envMapIntensity: 0.1 });
   strata.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSW;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSW;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSW; ${NOISE_GLSL}`)
       .replace("#include <map_fragment>", `
-        if (vSW.x > ${CHAMBER.x0.toFixed(1)} && vSW.x < ${CHAMBER.x1.toFixed(1)} && vSW.y > ${CHAMBER.y0.toFixed(1)} && vSW.y < ${CHAMBER.y1.toFixed(1)}) discard;
-        // Three scales of the same rock (one rotated), so no repeat is visible.
+
+        // Distance outside the clearing's opening (square at the floor, rounded at the crown).
+        vec2 rq = abs(vSW.xy - vec2(${((CHAMBER.x0 + CHAMBER.x1) / 2).toFixed(2)}, ${CHAMBER.y0.toFixed(2)})) - vec2(${((CHAMBER.x1 - CHAMBER.x0) / 2).toFixed(2)}, ${(CHAMBER.y1 - CHAMBER.y0).toFixed(2)}) + ${ARCH.toFixed(2)};
+        if (vSW.y < ${CHAMBER.y0.toFixed(2)}) rq.y = ${ARCH.toFixed(2)} + ${CHAMBER.y0.toFixed(2)} - vSW.y;
+        float dRoom = length(max(rq, 0.0)) + min(max(rq.x, rq.y), 0.0) - ${ARCH.toFixed(2)};
+        if (dRoom < 0.0) discard;
         vec2 p = vSW.xy;
-        vec3 a = texture2D(map, p * 0.13).rgb;
-        vec3 b = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.047 + vec2(0.37, 0.61)).rgb;
-        vec3 c = texture2D(map, p * 0.017 + vec2(0.71, 0.13)).rgb;
-        float rock = mix(0.42, dot(a * 0.45 + b * 0.35 + c * 0.2, vec3(0.3, 0.55, 0.15)), 0.7);   // softened: harsh up close
-        // Formations by depth, each with its own colour and thin internal bedding; the contacts
-        // between them undulate gently along x.
-        float y = vSW.y + sin(vSW.x * 0.031) * 1.2 + sin(vSW.x * 0.011 + 1.7) * 2.0;
-        vec3 col = vec3(0.17, 0.11, 0.07);                                                 // topsoil
-        col = mix(col, vec3(0.66, 0.38, 0.24), smoothstep(-2.0, -3.5, y));                 // red clay
-        col = mix(col, vec3(0.86, 0.8, 0.66), smoothstep(-9.0, -10.5, y));                 // pale limestone
-        col = mix(col, vec3(0.42, 0.45, 0.5), smoothstep(-24.0, -26.0, y));                // blue-grey shale
-        col = mix(col, vec3(0.62, 0.48, 0.36), smoothstep(-44.0, -46.0, y));               // sandstone
-        float bed = fract(y / (2.2 + 1.3 * sin(floor(y / 9.0) * 3.1)));
-        col *= 0.88 + 0.12 * smoothstep(0.0, 0.08, bed) * smoothstep(1.0, 0.9, bed);
-        diffuseColor.rgb = vec3(rock) * col * 1.65;
+        float und = sin(p.x * 0.05) * 0.9 + sin(p.x * 0.017 + 1.7) * 1.6 + (sn(p * vec2(0.35, 0.2)) - 0.5) * 1.1;
+        float y = p.y + und;
+        // Rock grain at two scales, low contrast.
+        vec3 a = texture2D(map, p * 0.16).rgb, b = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.06 + 0.37).rgb;
+        float rock = dot(a * 0.5 + b * 0.5, vec3(0.3, 0.55, 0.15)) / 0.118;
+        // Fine laminations that follow the undulation, thinner and stronger in the shale.
+        float lam = sn(vec2(p.x * 0.10, y * 2.6)) * 0.6 + sn(vec2(p.x * 0.25 + 9.0, y * 7.0)) * 0.4;
+        vec3 col = vec3(0.085, 0.052, 0.032); float gr = 0.35, lm = 0.25;
+        #define LAYER(Y, C, G, L) { float s = smoothstep(0.10, -0.10, y - (Y)); col = mix(col, C, s); gr = mix(gr, G, s); lm = mix(lm, L, s); edge = min(edge, abs(y - (Y))); }
+        float edge = 10.0;
+        LAYER(-1.6, vec3(0.205, 0.078, 0.040), 0.35, 0.45)
+        LAYER(-6.2, vec3(0.285, 0.135, 0.066), 0.35, 0.55)
+        LAYER(-9.6, vec3(0.370, 0.300, 0.205), 0.45, 0.40)
+        LAYER(-19.0, vec3(0.250, 0.205, 0.150), 0.45, 0.60)
+        LAYER(-24.5, vec3(0.075, 0.088, 0.105), 0.40, 0.75)
+        LAYER(-31.0, vec3(0.105, 0.112, 0.120), 0.40, 0.70)
+        LAYER(-39.0, vec3(0.200, 0.130, 0.080), 0.45, 0.50)
+        col *= mix(1.0, clamp(rock, 0.25, 1.9), gr) * mix(1.0, 0.45 + lam * 1.1, lm);
+        col *= 1.0 - 0.4 * exp(-edge * edge * 260.0);                    // a dark parting at each contact
+        // Pebble bed under the topsoil and a chert band in the limestone.
+        float band = smoothstep(0.55, 0.2, abs(y + 2.3)) + smoothstep(0.35, 0.1, abs(y + 12.2)) * 0.8;
+        if (band > 0.0) { vec2 g = p * vec2(2.2, 3.0), ig = floor(g); vec2 fg = fract(g) - 0.5; float r1 = sh2(ig);
+          float peb = smoothstep(0.38 * r1 + 0.06, 0.38 * r1, length((fg - (vec2(sh2(ig + 3.1), sh2(ig + 7.7)) - 0.5) * 0.35) * vec2(0.75 + 0.5 * r1, 1.2)));
+          col = mix(col, vec3(0.23, 0.165, 0.115) * (0.45 + 0.8 * sh2(ig + 1.3)), peb * step(0.35, sh2(ig + 5.9)) * min(band, 1.0) * 0.75); }
+        // Light comes from the openings: rock is bright beside them and falls off into the dark.
+        float dT = max(abs(p.y - (${TUNNEL.y.toFixed(1)})) - ${(TUNNEL.r).toFixed(1)}, 0.0);
+        float lightK = 0.42 + 0.85 * exp(-dT * 0.33) + 1.0 * exp(-max(dRoom, 0.0) * 0.55) + 0.75 * smoothstep(-7.0, 0.0, p.y);
+        diffuseColor.rgb = col * lightK * 1.25;
         float side = smoothstep(${(SW / 2).toFixed(1)}, ${(SW / 2 - 40).toFixed(1)}, abs(vSW.x));
         float bottom = smoothstep(${(-SH).toFixed(1)}, ${(-SH + 25).toFixed(1)}, vSW.y);
         diffuseColor.rgb *= side * bottom;`);
@@ -280,8 +305,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   wall.receiveShadow = true;
   group.add(wall);
 
-  const lining = new THREE.MeshStandardMaterial({ ...pbrRepeat("brushed_concrete_2", 6, 1, base), color: 0xc9cdd2, roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.25 });
-  const relined = (rx, ry) => { const mt = lining.clone(); mt.map = lining.map.clone(); mt.map.repeat.set(rx, ry); return mt; };
+  const lining = new THREE.MeshStandardMaterial({ color: 0x6c7177, roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.25 });
   const cutFace = new THREE.MeshStandardMaterial({ color: 0x9c968c, roughness: 0.95 });
   const steel = new THREE.MeshStandardMaterial({ color: 0x8e9298, metalness: 0.8, roughness: 0.4 });
 
@@ -312,7 +336,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
     mat.customProgramCacheKey = () => `led-${strength}`;
     return mat;
   };
-  const tube = halfTube(TR, L, "x", ledWash(relined(L / 3, 2), 1));
+  const tube = halfTube(TR, L, "x", ledWash(lining.clone(), 1));
   tube.position.set(tx, TUNNEL.y, tz);
   tube.receiveShadow = true;
   group.add(tube);
@@ -419,7 +443,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
     txt.position.set(-13, -d, CUT_Z + 0.06);
     group.add(line, txt);
   }
-  for (const [name, y] of [["Red clay", -2.75], ["Limestone", -9.75], ["Shale", -25], ["Sandstone", -45]]) {
+  for (const [name, y] of [["Red clay", -3.8], ["Limestone", -11.8], ["Shale", -26.7], ["Sandstone", -41.2]]) {
     const txt = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.0), label(name, 384, 80, 56, serif, "rgba(246,236,217,0.85)", "right"));
     txt.position.set(22, y - 0.9, CUT_Z + 0.06);
     const line = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.03), tick);
@@ -427,40 +451,6 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
     group.add(txt, line);
   }
 
-  // ---------- the way in: the portal ramp, cut open like everything else in the section ----------
-  // Road slab down the ramp: its side profile (road surface over 0.5 m of slab), across the cut's width.
-  const prof = new THREE.Shape();
-  prof.moveTo(RAMP.x1 + 22, 0.05);
-  for (let x = RAMP.x1 + 22; x >= RAMP.x0; x -= 1) prof.lineTo(x, rampY(x) + 0.05);
-  for (let x = RAMP.x0; x <= RAMP.x1 + 22; x += 1) prof.lineTo(x, rampY(x) - 0.5);
-  prof.closePath();
-  const rampRoad = new THREE.Mesh(new THREE.ExtrudeGeometry(prof, { depth: RAMP.z1 - RAMP.z0, bevelEnabled: false }),
-    new THREE.MeshStandardMaterial({ ...pbrRepeat("asphalt_02", 0.25, 0.25, base), color: 0x8a8a8e, roughness: 1 }));
-  rampRoad.position.z = RAMP.z0;
-  rampRoad.receiveShadow = true;
-  group.add(rampRoad);
-  // A waist-high barrier along the back of the cut with a light strip on it; above it, the rock.
-  const barrier = new THREE.Shape();
-  for (let x = RAMP.x0; x <= RAMP.x1 + 4; x += 1) barrier.lineTo(x, rampY(x) + 1.0);
-  for (let x = RAMP.x1 + 4; x >= RAMP.x0; x -= 1) barrier.lineTo(x, rampY(x));
-  barrier.closePath();
-  const wallFace = new THREE.Mesh(new THREE.ExtrudeGeometry(barrier, { depth: 0.35, bevelEnabled: false }), relined(10, 1));
-  wallFace.position.z = CUT_Z + 0.02;
-  group.add(wallFace);
-  const lightPts = [];
-  for (let x = RAMP.x0 + 1; x <= RAMP.x1 - 4; x += 2) lightPts.push(new THREE.Vector3(x, rampY(x) + 1.02, CUT_Z + 0.25));
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lightPts), 60, 0.035, 6, false),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe8f0ff, emissiveIntensity: 2.4 })));
-  // Kerb and posts along the lawn edge, and the portal: the concrete over the tunnel mouth.
-  group.add(new THREE.Mesh(mergeGeometries([
-    new THREE.BoxGeometry(RAMP.x1 - RAMP.x0, 0.45, 0.3).translate((RAMP.x0 + RAMP.x1) / 2, 0.22, RAMP.z1 + 0.15),
-    ...Array.from({ length: 12 }, (_, i) => new THREE.BoxGeometry(0.08, 1.1, 0.08).translate(RAMP.x0 + 3 + i * 6, 0.8, RAMP.z1 + 0.15)),
-  ]), relined(4, 1)));
-  // The portal: a heavy concrete collar round the tunnel mouth, cut open with it.
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(TR + 0.25, 0.28, 10, 64, Math.PI).rotateY(Math.PI / 2).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xbfc3c8, roughness: 0.85 }));
-  collar.position.set(RAMP.x0, TUNNEL.y, tz);
-  group.add(collar);
   // The LED rings themselves (half rings, cut open with the tunnel).
   const rg = new THREE.TorusGeometry(TR - 0.07, 0.05, 8, 64, Math.PI);
   rg.rotateY(Math.PI / 2); rg.rotateX(-Math.PI / 2);
@@ -472,21 +462,14 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   }
   group.add(rings);
 
-  // ---------- traffic: one convoy; the camera tails its last car down the ramp ----------
+  // ---------- traffic: a steady stream through the tunnel ----------
   const car = carGeometries();
   const paints = [0xdcdcd8, 0x1f3a6e, 0x9e1b1f, 0x111214, 0x8c9096];   // pearl white, deep blue, red, black, silver
   // The cars carry their own reflections at full strength (main.js only adds a faint fill below ground).
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x07090c, metalness: 0.6, roughness: 0.05, envMap, envMapIntensity: 1.6 });
   const blackMat = new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: 0.75, envMap, envMapIntensity: 0.3 });
   const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const rimSpin = { value: 0 };
   const rimMat = new THREE.MeshStandardMaterial({ map: rimTexture(), metalness: 0.5, roughness: 0.4, envMap, envMapIntensity: 1 });
-  rimMat.onBeforeCompile = (sh) => {
-    sh.uniforms.spinBlur = rimSpin;
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float spinBlur;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\n// At speed the blades smear to an even grey (rather than strobing).\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1), spinBlur);");
-  };
-  rimMat.customProgramCacheKey = () => "rim-blur";
   const cars = paints.map((paint) => {
     const c = new THREE.Group();
     c.add(new THREE.Mesh(car.shell, ledWash(new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 1 }), 0.2)),
@@ -498,28 +481,32 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
       return r;
     });
     c.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    c.rotation.y = Math.PI;   // facing down the road (-x)
     group.add(c);
     return c;
   });
-  // The followed car lights the tunnel ahead of it.
+  // One car's headlights light the tunnel ahead of it.
   const beam = new THREE.SpotLight(0xf4f6ff, 70, 40, 0.5, 0.6, 1.3);
   beam.position.set(2.3, 0.64, 0);
   beam.target.position.set(14, 0.2, 0);
   cars[0].add(beam, beam.target);
-  // A car at distance d along the route; traffic loops, entering again from the lawn east of the ramp.
-  // Facing down the road (-x), nose pitched to the slope.
-  const placeCar = (c, d) => {
-    const sr = (((d / LENGTH) % 1) + 1) % 1, tan = ROUTE.getTangentAt(sr);
-    c.position.copy(ROUTE.getPointAt(sr));
-    c.rotation.set(0, Math.PI, Math.atan2(tan.y, Math.hypot(tan.x, tan.z)));
-  };
-  let free = null, lastD = 0;   // once the camera lets the car go: { d, at }
+  // Traffic streams through at 9 m/s (toward -x), evenly spaced and closer than the view is wide, so a
+  // car is always in or near the frame as the camera sinks to the tunnel.
+  const LANE = TUNNEL.x1 - TUNNEL.x0, SPACING = LANE / cars.length, SPEED = 9;
 
   // ---------- the clearing: a reception pit the machine breaks into ----------
   const C = CHAMBER, CW = C.x1 - C.x0, CH = C.y1 - C.y0;
   const bz = CUT_Z + BORE.r + 0.06;
   const conc = pbr("brushed_concrete_2", 1, base);
-  const shotcrete = triplanar(new THREE.MeshStandardMaterial({ map: conc.map, roughnessMap: conc.roughnessMap, color: 0xa9a49b, roughness: 0.95, envMapIntensity: 0.2 }), 0.25);
+  const shotcrete = triplanar(new THREE.MeshStandardMaterial({ map: conc.map, roughnessMap: conc.roughnessMap, color: 0x787d81, roughness: 0.95, envMapIntensity: 0.2 }), 0.25);
+  neutral(shotcrete, 0.149, 0.45, `
+    vec3 q = vTriPos; bool fl = abs(vTriN.y) > 0.5;
+    vec2 pn = fl ? q.xz / vec2(2.4, 2.4) : vec2((abs(vTriN.x) > 0.5 ? q.z : q.x) / 2.4, (q.y + 35.0) / 1.65);
+    vec2 jd = abs(fract(pn) - 0.5) * (fl ? vec2(2.4) : vec2(2.4, 1.65)); vec2 je = (fl ? vec2(1.2) : vec2(1.2, 0.825)) - jd;
+    diffuseColor.rgb *= 1.0 - 0.6 * (1.0 - smoothstep(0.012, 0.03, min(je.x, je.y)));
+    vec2 tie = abs(jd - (fl ? vec2(9.0) : vec2(0.7, 0.45)));
+    diffuseColor.rgb *= 1.0 - 0.6 * (1.0 - smoothstep(0.03, 0.045, length(tie)));
+    if (!fl) wash = vec3(1.0, 0.80, 0.58) * 0.55 * exp(-max(-28.8 - q.y, 0.0) * 0.55);`);
   // An open-fronted room cut back into the rock: back wall, floor, ceiling and the far wall, facing in,
   // flush with the face. Back wall, floor and ceiling run on past its near edge, behind the face, so
   // looking in at an angle finds more room there, never a side wall seen edge-on.
@@ -534,9 +521,53 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   room.receiveShadow = true;
   group.add(room);
   // Only the floor comes forward of the face (it carries the cradle); a lamp under the roof lights the room.
-  const roomLight = new THREE.PointLight(0xffd9a8, 16, 18, 1.5);
+  const roomLight = new THREE.PointLight(0xffe6c8, 15, 22, 1.3);
   roomLight.position.set((C.x0 + C.x1) / 2, C.y1 - 0.7, CUT_Z - 3);
   group.add(roomLight);
+  // Cast concrete lining round the opening, arched at the crown.
+  const arch = (path, e) => {   // the opening's outline, grown by e
+    const r = ARCH + e, x0 = C.x0 - e, x1 = C.x1 + e, y1 = C.y1 + e;
+    path.moveTo(x0, C.y0); path.lineTo(x0, y1 - r); path.absarc(x0 + r, y1 - r, r, Math.PI, Math.PI / 2, true);
+    path.lineTo(x1 - r, y1); path.absarc(x1 - r, y1 - r, r, Math.PI / 2, 0, true); path.lineTo(x1, C.y0); path.closePath();
+    return path;
+  };
+  const surround = arch(new THREE.Shape(), 0.4);
+  surround.holes.push(arch(new THREE.Path(), 0));
+  const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(surround, { depth: 0.12, bevelEnabled: false, curveSegments: 24 }), new THREE.MeshStandardMaterial({ color: 0x66696c, roughness: 0.9 }));
+  frame.position.z = CUT_Z;
+  group.add(frame);
+  // Gantry crane: an I-beam across the room, its hoist and hook (not on phones, where it would run behind the closing words).
+  if (!isMobile) {
+    const by = C.y1 - 0.95, gz = CUT_Z - 1.5, hx = 2.6, mid = (C.x0 + C.x1) / 2;
+    group.add(new THREE.Mesh(mergeGeometries([
+      new THREE.BoxGeometry(CW, 0.05, 0.3).translate(mid, by, gz), new THREE.BoxGeometry(CW, 0.36, 0.04).translate(mid, by - 0.2, gz),
+      new THREE.BoxGeometry(CW, 0.05, 0.3).translate(mid, by - 0.4, gz), new THREE.BoxGeometry(0.55, 0.4, 0.4).translate(hx, by - 0.63, gz),
+    ]), new THREE.MeshStandardMaterial({ color: 0xc9971f, roughness: 0.55 })));
+    group.add(new THREE.Mesh(mergeGeometries([
+      ...[-0.1, 0.1].map((dx) => new THREE.CylinderGeometry(0.014, 0.014, 1.5, 6).translate(hx + dx, by - 1.58, gz)),
+      new THREE.TorusGeometry(0.13, 0.035, 8, 24, 4.4).rotateZ(2.4).translate(hx, by - 2.43, gz),
+    ]), steel));
+  }
+  // Spare steel jacking pipes, stacked end-on, like the ones pushed in behind the machine.
+  const pipeEnd = mergeGeometries([new THREE.CylinderGeometry(0.254, 0.254, 0.45, 32, 1, true).rotateX(Math.PI / 2), new THREE.CylinderGeometry(0.235, 0.235, 0.45, 32, 1, true).rotateX(Math.PI / 2),
+    new THREE.RingGeometry(0.235, 0.254, 32).translate(0, 0, 0.225)]);
+  const spares = [];
+  for (let row = 0; row < 4; row++) for (let k = 0; k < 4 - row; k++) spares.push([4.4 + (k + row / 2) * 0.52, 0.255 + row * 0.45]);
+  const stack = new THREE.InstancedMesh(pipeEnd, new THREE.MeshStandardMaterial({ color: 0x8a817a, metalness: 0.4, roughness: 0.6, side: THREE.DoubleSide }), spares.length * 2);
+  spares.forEach(([x, y], i) => [0, 1].forEach((k) => stack.setMatrixAt(i * 2 + k, m.makeTranslation(x, C.y0 + y, CUT_Z - 4 - k * 0.5))));
+  stack.castShadow = stack.receiveShadow = true;
+  group.add(stack);
+  // A string of lamps along the front of the ceiling.
+  const lampGlow = new THREE.SpriteMaterial({ map: glowMap("rgba(255,214,160,1)"), color: 0xffd6a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+  const cord = Array.from({ length: 11 }, (_, i) => new THREE.Vector3(C.x0 + 0.4 + i * (CW - 0.8) / 10, C.y1 - 0.3 - (i % 2) * 0.28, CUT_Z - 0.7));
+  const lampAt = cord.filter((_, i) => i % 2);
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cord), 80, 0.012, 5), new THREE.MeshBasicMaterial({ color: 0x0a0a0a })),
+    new THREE.Mesh(mergeGeometries(lampAt.map((v) => new THREE.SphereGeometry(0.075, 12, 8).translate(v.x, v.y - 0.1, v.z))), new THREE.MeshBasicMaterial({ color: 0xfff0d6, toneMapped: false })));
+  for (const v of lampAt) {
+    const s = new THREE.Sprite(lampGlow);
+    s.position.set(v.x, v.y - 0.1, v.z + 0.1); s.scale.setScalar(1.5);
+    group.add(s);
+  }
   // Reception cradle the machine drives out onto.
   const cradleTop = BORE.y - 0.29;   // its rails just touch the shell
   group.add(new THREE.Mesh(mergeGeometries([
@@ -562,7 +593,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   }
   // A shaft from the clearing up to the Loop's service level, with a ladder: how the team gets down.
   const SR = 1.5, sx = C.x1 - 2.6, sTop = ROAD_Y - 0.35, sBot = C.y1;
-  const shaft = halfTube(SR, sTop - sBot, "y", relined(2, 6));
+  const shaft = halfTube(SR, sTop - sBot, "y", lining);
   shaft.position.set(sx, (sTop + sBot) / 2, CUT_Z + SR + 0.15);
   group.add(shaft);
   for (const sg of [-1, 1]) {
@@ -662,25 +693,19 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   let lastX = BORE.x0, spin = 0, lastScreen = 0;
   return {
     group, pickables, envMap,
-    // drive: 0..1, how far the machine has come; loopS: the followed car's place on the route (arc
-    // fraction). main.js maps the scroll to both.
-    update(t, camera, drive = 1, loopS = S_END) {
+    // drive: 0..1, how far the machine has come; main.js maps the scroll to it.
+    update(t, camera, drive = 1) {
       const dt = 1 / 60;
       chaseMat.uniforms.t.value = t * 0.001;
       blink.forEach((mat, i) => { mat.emissiveIntensity = Math.sin(t * 0.004 + i * 1.7) > 0.6 ? 0.4 : 3; });
       ledTime.value = (t * 0.00008) % 1;
       for (let i = 0; i < NR; i++) rings.setColorAt(i, ringCol.setHSL(((2 * i) / NR + ledTime.value) % 1, 0.8, 0.6));
       rings.instanceColor.needsUpdate = true;
-      // The convoy: while the camera tails it, its last car is wherever the scroll says; after that
-      // it drives on by itself at 9 m/s, the others ahead of it.
-      let d;
-      if (loopS < S_END - 1e-4) { free = null; d = loopS * LENGTH; }
-      else { free ||= { d: S_END * LENGTH, at: t }; d = free.d + (t - free.at) * 0.009; }
-      cars.forEach((c, i) => placeCar(c, d + i * 26));
-      // Wheels roll with the distance driven (forward is +x in the car's frame).
-      for (const c of cars) for (const r of c.userData.rims) r.rotation.z = -d / car.R;
-      rimSpin.value = THREE.MathUtils.smoothstep(Math.abs(d - lastD) / car.R, 0.12, 0.5);
-      lastD = d;
+      const d = t * 0.001 * SPEED;
+      cars.forEach((c, i) => {
+        c.position.set(TUNNEL.x1 - ((d + i * SPACING) % LANE), ROAD_Y, tz);
+        for (const r of c.userData.rims) r.rotation.z = -d / car.R;   // rolling: forward is +x in the car's frame
+      });
       // The machine: head at x, the bore and pipe string behind it back to the launch side.
       const x = THREE.MathUtils.lerp(BORE.x0 + 20, BORE.end, drive);
       const speed = Math.abs(x - lastX) / dt;
@@ -715,7 +740,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
       lights[2].emissiveIntensity = 2.4 + Math.sin(t * 0.003) * 0.4;
       // The headlamp sits a little above and ahead of the camera, toward the face.
       headlamp.position.set(camera.position.x, camera.position.y + 3, THREE.MathUtils.clamp(camera.position.z - 6, CUT_Z + 3, CUT_Z + 22));
-      headlamp.intensity = camera.position.y < -1 ? 110 * THREE.MathUtils.clamp((camera.position.z - CUT_Z) / 16, 0.45, 1) : 0;
+      headlamp.intensity = camera.position.y < -1 ? 95 * THREE.MathUtils.clamp((camera.position.z - CUT_Z) / 16, 0.45, 1) : 0;
     },
   };
 }

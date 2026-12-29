@@ -209,7 +209,7 @@ async function loadRest() {
   island = await buildPolytopia({ base: BASE, fetchAs });
   await nextFrame();
   // Phones pan along the full row. The sign by the walkway carries this visit's motion.
-  surface = buildSurface({ textures, renderer, isMobile, base: BASE, motion: UNION_MOTIONS[motionIndex()].title });
+  surface = buildSurface({ textures, renderer, isMobile, ground: terrain.uniforms, base: BASE, motion: UNION_MOTIONS[motionIndex()].title });
   applyEnv(surface.group, surface.envMap, 1);
   await nextFrame();
   under = await buildUnderground({ isMobile, base: BASE, fetchAs, nextFrame, envMap: roomEnv });
@@ -237,14 +237,13 @@ async function loadRest() {
 function inPlay(p) {
   if (p.band !== band) return false;
   if (band === "space") return !p.sphere || galaxyTagFade > 0.5;
-  if (following) return false;   // riding down into the Loop
   const y = camera.position.y;
   if (p.id === "polytopia") return y > 2000;
-  return p.under ? y < -2 : y > -1 && y < 160;
+  return p.under ? y < -2 : y > 1.5 && y < 160;
 }
 
 // ---------- by altitude: the orbit band until the cut, then the local world ----------
-let galaxyTagFade = 1, band = "space", shadowsDrawn = false, following = false;
+let galaxyTagFade = 1, band = "space", shadowsDrawn = false;
 const veilEl = $("veil"), mistEl = $("mist");
 function setClip(near, far) {
   if (Math.abs(camera.near - near) / near < 0.05 && Math.abs(camera.far - far) / far < 0.05) return;
@@ -271,8 +270,9 @@ function atmosphere(pose, t) {
   if (!shadowsDrawn) { renderer.shadowMap.needsUpdate = true; shadowsDrawn = true; }   // static: once, when first seen
   const y = pose.pos.y, alt = Math.max(y, 1);
   sky.setClear(sstep(DECK.y0 + 60, DECK.y1 + 40, y));
-  const ground = sstep(-4, 0.5, y);
-  surface.sun.intensity = 5.5 * ground;
+  // Daylight goes as the lawn leaves the top of the frame, not as the camera passes ground level.
+  const ground = sstep(-14, -7, y);
+  surface.sun.intensity = 5.5 * sstep(-10, -5, y);
   surface.hemi.intensity = THREE.MathUtils.lerp(0.06, 1.1, ground);
   surface.fill.intensity = 0.9 * ground;
   // Underground, and dimmer still under the closing words.
@@ -318,12 +318,10 @@ const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3();
 const heroEl = $("hero"), outroEl = $("outro"), zoneEl = $("zone");
 function applyCamera(t) {
   const pose = rail.pose(t);
-  following = t > rail.follow[0] && t < rail.follow[1];
   camPos.copy(pose.pos); camTarget.copy(pose.target);
-  // A whisper of parallax from the pointer (translation only, no rotation); none while tracking the
-  // car down the Loop, so it stays framed.
+  // A whisper of parallax from the pointer (translation only, no rotation).
   mouse.sx += (mouse.x - mouse.sx) * 0.05; mouse.sy += (mouse.y - mouse.sy) * 0.05;
-  const k = following ? 0 : Math.min(Math.abs(pose.pos.z), 120) * 0.012;
+  const k = Math.min(Math.abs(pose.pos.z), 120) * 0.012;
   camPos.x += mouse.sx * k; camTarget.x += mouse.sx * k;
   camPos.y -= mouse.sy * k * 0.5; camTarget.y -= mouse.sy * k * 0.5;
   if (focus.mix > 0) { camPos.lerp(focus.pos, focus.mix); camTarget.lerp(focus.target, focus.mix); }
@@ -671,13 +669,13 @@ renderer.setAnimationLoop((t) => {
   if (band === "space") space.update(t, isMobile ? null : { x: mouse.sx, y: mouse.sy });
   else {
     sky.update(t); island.update(t, dt); surface.update(t);
-    // Heading for the Loop, the lawn in front of the section peels back to the cut face, so the ramp and
-    // the car on it are seen in section.
-    const peel = sstep(rail.follow[0] - 0.0175, rail.follow[0], pr);
+    // Heading below ground, the lawn in front of the section is taken away back to the cut face, below
+    // the frame, so the ground is already cut open when it comes into view.
+    const peel = sstep(rail.cut[0], rail.cut[1], pr);
     terrain.setCut(peel > 0 ? THREE.MathUtils.lerp(CUT_Z + 70, CUT_Z, peel) : 1e5);
     // The TBM creeps across as the descent goes deep, slowing as it reaches the centre.
     const run = clamp01((pr - rail.timeOf("tunnel")) / (rail.timeOf("tbm") - rail.timeOf("tunnel")));
-    under.update(t, camera, 1 - (1 - run) * (1 - run), rail.loopS(pr));
+    under.update(t, camera, 1 - (1 - run) * (1 - run));
     if (camera.position.y < 0) for (const p of pickables) if (p.dynamic) p.box.setFromObject(p.object);
   }
   if (pointerDirty && !focus.active && !indexOpen && pr <= OUTRO_FROM) { setHover(pick(pointerX, pointerY)); pointerDirty = false; }
@@ -699,7 +697,7 @@ window.__lenis = lenis;
 // Debug/screenshot hooks: ?t=0.5 jumps the rail, ?open=<id> opens a panel (?g=3 picks a galaxy), ?demo=<url>.
 const qs = new URLSearchParams(location.search);
 await rest;
-warm = [CUT_T + 0.012, rail.timeOf("polytopia"), 0.36, 0.45, SURFACE_T, (rail.follow[0] + rail.follow[1]) / 2, rail.follow[1] - 0.006,
+warm = [CUT_T + 0.012, rail.timeOf("polytopia"), 0.36, 0.45, SURFACE_T, rail.cut[1] + 0.01, 0.62,
   rail.timeOf("tunnel"), rail.timeOf("controls"), rail.timeOf("tbm")];
 await ready;
 gated = false;
