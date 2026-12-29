@@ -10,7 +10,10 @@ Built with Vite, three.js, GSAP and Lenis.
 npm install
 npm run dev        # http://127.0.0.1:5173
 npm run build      # -> dist/
+npm run test:smoke # opens dist/ in headless Chrome and scrolls through it
 ```
+
+Pull requests to `main` run the build and the smoke test (`.github/workflows/check.yml`).
 
 Debug hooks: `?t=0.5` jumps the scroll rail, and `?open=union` opens a panel (`?open=galaxy&g=3` opens galaxy #3).
 
@@ -52,6 +55,11 @@ behind row level security and two functions (`union_tallies`, `union_vote`), whi
 key can reach. With the Supabase GitHub integration set to deploy to production, it is applied when this
 merges to `main`; it is also safe to paste into the SQL editor by hand. To add a motion, add it to
 `UNION_MOTIONS` in `src/content.js` and add its row in a new migration.
+
+Supabase pauses a free project after a week without database activity, and the panel then says the tally is
+unavailable. `.github/workflows/votes-awake.yml` reads the tallies every six hours to prevent that. If it
+fails, resume the project from the Supabase dashboard. GitHub can switch off scheduled workflows after 60 days
+without repository activity; turn it back on from the Actions tab.
 
 Polytopia replays come from `polytopia-zero/scripts/record_replay.py --p0 net --net <best.pt> --p1 osla`.
 
