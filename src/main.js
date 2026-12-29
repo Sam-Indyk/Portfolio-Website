@@ -8,15 +8,22 @@ import { ITEMS, INDEX } from "./content.js";
 import { voteHTML, mountVote, unmountVote, motionIndex } from "./union.js";
 import { UNION_MOTIONS } from "./content.js";
 import { setLoadingManager, loadTexture } from "./pbr.js";
+import { blobOf, withSource } from "./prefetch.js";
 import { buildSpace, EARTH } from "./world/space.js";
-import { Rail, OUTRO_FROM, CUT_T, SURFACE_T } from "./rail.js";
+import { Rail, OUTRO_FROM, CUT_T, SURFACE_T, GATE_T } from "./rail.js";
 import { CUT_Z } from "./world/loop.js";
 
+// No WebGL (checked in index.html): the Index is the whole site, already in the page's HTML.
+if (document.documentElement.classList.contains("no-webgl")) await new Promise(() => {});
+
 const BASE = import.meta.env.BASE_URL;
+// The world modules download alongside the opening, rather than after it.
+const worldModules = Promise.all([import("./world/surface.js"), import("./world/underground.js"), import("./world/sky.js"), import("./world/terrain.js"), import("./world/polytopia.js")]);
 const isMobile = matchMedia("(pointer: coarse)").matches || innerWidth < 700;
 const portrait = innerHeight > innerWidth;
 const $ = (id) => document.getElementById(id);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+
 const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // ---------- renderer: direct to the canvas with native MSAA (no post-processing targets) ----------
@@ -55,13 +62,18 @@ function showProgress(f) {
   const pct = `${Math.round(loading.shown * 100)}%`;
   $("loader-text").textContent = `Loading ${pct}`;
   $("hero-down").style.setProperty("--p", loading.shown.toFixed(3));
-  $("hero-down-text").textContent = `Loading the descent · ${pct}`;
+  $("gate").textContent = `Loading the descent · ${pct}`;
 }
 const managerIdle = () => new Promise((done) => { const check = () => (loading.loaded >= loading.total ? done() : setTimeout(check, 60)); check(); });
-const fetchAs = (url, kind) => { manager.itemStart(url); return fetch(url).then((r) => r[kind]()).finally(() => manager.itemEnd(url)); };
+const fetchAs = (url, kind) => {
+  manager.itemStart(url);
+  return blobOf(url).then((b) => (kind === "json" ? b.text().then(JSON.parse) : b[kind]())).finally(() => manager.itemEnd(url));
+};
 setLoadingManager(manager);
 const res = isMobile ? "2k" : "4k";
 const textures = {};
+// The opening's cloud map is 2k everywhere (a quarter of the bytes). Desktops swap in the 4k map once
+// the whole descent is ready: it's polish, so it never holds up the gate.
 const loadTex = (key, url, srgb = true, upright = false) => new Promise((done) => loadTexture(url, (t) => {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -70,7 +82,7 @@ const loadTex = (key, url, srgb = true, upright = false) => new Promise((done) =
 
 await Promise.all([
   loadTex(`day-${res}`, `${BASE}assets/earth/day-${res}.webp`),
-  loadTex(`clouds-${res}`, `${BASE}assets/earth/clouds-${res}.webp`),
+  loadTex("clouds", `${BASE}assets/earth/clouds-2k.webp`),
   loadTex("specular-2k", `${BASE}assets/earth/specular-2k.webp`, false),
   loadTex("galaxies", `${BASE}assets/galaxies.webp`, true, true),   // upright: eigen.js crops it on a canvas
 ]);
@@ -157,30 +169,42 @@ async function uploadGradually() {
   }
 }
 
+// A texture whose pixels are still downloading: the object exists now, so the scene can be built and
+// its shaders compiled while the big aerial images are still on their way.
+const texNow = (key, url, srgb = true) => {
+  const t = loadTexture(url);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  textures[key] = t;
+};
+
 async function loadRest() {
   loading.base = loading.loaded;
+  // Austin's imagery and masks are only sampled by shaders, so nothing waits for their pixels until the
+  // upload below.
+  texNow("naipFar", `${BASE}assets/austin/naip-far${isMobile ? "-2k" : ""}.webp`);
+  texNow("naipNear", `${BASE}assets/austin/naip-near.webp`);
+  texNow("naipPlaza", `${BASE}assets/austin/naip-plaza.webp`);
+  texNow("maskNear", `${BASE}assets/austin/mask-near.webp`, false);   // R water, G vegetation
+  texNow("maskFar", `${BASE}assets/austin/mask-far.webp`, false);
+  texNow("texas", `${BASE}assets/austin/texas.webp`);
+  // What the builders read on the CPU: the banner's seal, the sky photo and HDR, the elevation.
   await Promise.all([
     loadTex("seal", `${BASE}assets/au-seal.webp`, true, true),         // upright: also drawn on the banner
     loadTex("backdrop", `${BASE}assets/sky-backdrop.webp`, false, true),   // raw (the sky shader shows it as is), and sampled on a canvas
-    new RGBELoader(manager).loadAsync(`${BASE}assets/sky-1k.hdr`).then((t) => { textures.sky = t; }),
+    new Promise((done) => withSource(`${BASE}assets/sky-1k.hdr`, manager, (src, release) => {
+      new RGBELoader(manager).load(src, (t) => { release(); textures.sky = t; done(); }, undefined, release);
+    })),
     fetchAs(`${BASE}assets/sky-backdrop.json`, "json").then((j) => { textures.backdropMeta = j; }),
-    loadTex("naipFar", `${BASE}assets/austin/naip-far${isMobile ? "-2k" : ""}.webp`),
-    loadTex("naipNear", `${BASE}assets/austin/naip-near.webp`),
-    loadTex("naipPlaza", `${BASE}assets/austin/naip-plaza.webp`),
-    loadTex("maskNear", `${BASE}assets/austin/mask-near.webp`, false),   // R water, G vegetation
-    loadTex("maskFar", `${BASE}assets/austin/mask-far.webp`, false),
-    loadTex("texas", `${BASE}assets/austin/texas.webp`),
     fetchAs(`${BASE}assets/austin/austin.json`, "json").then((j) => { textures.austinMeta = j; }),
     fetchAs(`${BASE}assets/austin/dem.bin`, "arrayBuffer").then((b) => { textures.dem = b; }),
   ]);
-  const [{ buildSurface }, { buildUnderground }, skyMod, { buildTerrain }, { buildPolytopia }] = await Promise.all([
-    import("./world/surface.js"), import("./world/underground.js"), import("./world/sky.js"), import("./world/terrain.js"), import("./world/polytopia.js")]);
+  const [{ buildSurface }, { buildUnderground }, skyMod, { buildTerrain }, { buildPolytopia }] = await worldModules;
   DECK = skyMod.DECK;
   // One piece per frame, so the opening keeps moving while the descent is assembled.
   sky = skyMod.buildSky({ textures, isMobile });
   await nextFrame();
   terrain = buildTerrain({ textures, sky, isMobile, base: BASE });
-  space.setTexas(textures.texas, textures.austinMeta.texas);
   await nextFrame();
   island = await buildPolytopia({ base: BASE, fetchAs });
   await nextFrame();
@@ -199,10 +223,13 @@ async function loadRest() {
   scene.add(local);
   for (const p of under.pickables) p.under = true;
   addPickables([...island.pickables, ...surface.pickables, ...under.pickables]);
-  // Material textures load on first use; wait for every one of them, then put it all on the GPU.
-  await managerIdle();
+  // Shaders compile while the remaining images download (they need only the texture objects). Material
+  // textures load on first use; wait for every one of them, then put it all on the GPU.
   await compileGradually();
+  await managerIdle();
   await uploadGradually();
+  // Texas on the globe for the dive, now that its map is on the GPU (an empty texture would show black).
+  space.setTexas(textures.texas, textures.austinMeta.texas);
 }
 
 // Whether a pickable is in play from where the camera is: its band, and for the local world, close
@@ -265,8 +292,22 @@ const touchOnly = matchMedia("(hover: none) and (pointer: coarse)").matches;
 const lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9, touchMultiplier: 1.4, eventsTarget: touchOnly ? document.createElement("div") : window });
 gsap.ticker.add((time) => lenis.raf(time * 1000));
 gsap.ticker.lagSmoothing(0);
-const progress = () => (lenis.limit > 0 ? clamp01(lenis.scroll / lenis.limit) : 0);
-let scrollLocked = true;   // until the whole descent has loaded
+// Progress is measured against the full 900vh rail even while the page is shorter (see the gate below).
+const probe = $("scroll-probe"), scrollSpace = $("scroll-space");
+let railLimit = 1;
+const measureRail = () => { railLimit = Math.max(1, probe.offsetHeight - innerHeight); };
+const progress = () => clamp01(lenis.scroll / railLimit);
+// The orbit band needs only what the opening loaded, so it scrolls as soon as the opening shows. Until
+// everything else has loaded and been drawn once offscreen, the page simply ends at GATE_T, before the
+// dive, so nothing pops in or stalls on the way down.
+let gated = true;
+function applyGate() {
+  measureRail();
+  scrollSpace.style.height = gated ? `${Math.round(GATE_T * railLimit + innerHeight)}px` : "";
+  lenis.resize();
+}
+applyGate();
+let scrollLocked = true;   // until the opening is on screen
 lenis.stop();
 const resumeScroll = () => { if (!scrollLocked) lenis.start(); };
 
@@ -562,12 +603,12 @@ $("index-list").addEventListener("click", (e) => {
   toggleIndex(false);
   if (!p) return;
   // Before the descent has loaded, the jump waits for it.
-  ready.then(() => lenis.scrollTo(rail.timeOf(p.id) * lenis.limit, { duration: 2.2, onComplete: () => setTimeout(() => open(p), 250) }));
+  unlocked.then(() => lenis.scrollTo(rail.timeOf(p.id) * railLimit, { duration: 2.2, onComplete: () => setTimeout(() => open(p), 250) }));
 });
 const toTop = (e) => { e.preventDefault(); close(); lenis.scrollTo(0, { duration: 3 }); };
 $("home").addEventListener("click", toTop);
 $("outro-top").addEventListener("click", toTop);
-$("hero-down").addEventListener("click", (e) => { e.preventDefault(); if (!scrollLocked) lenis.scrollTo(rail.timeOf("iscr") * lenis.limit, { duration: 2 }); });
+$("hero-down").addEventListener("click", (e) => { e.preventDefault(); if (!scrollLocked) lenis.scrollTo(rail.timeOf("iscr") * railLimit, { duration: 2 }); });
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (closeDemo()) return;
@@ -579,6 +620,7 @@ addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  applyGate();
 });
 
 // Adaptive resolution: if frames run long, step the pixel ratio down (never below 1).
@@ -597,6 +639,8 @@ window.__perf = () => { const a = frameTimes.slice(-120).sort((x, y) => x - y); 
 // GPU before anyone scrolls there.
 let warm = null, warmDone = null;
 const ready = new Promise((r) => { warmDone = r; });
+let unlock = null;
+const unlocked = new Promise((r) => { unlock = r; });   // the gate lifted: the whole rail scrolls
 function warmUp() {
   const t = warm.shift(), pose = rail.pose(t);
   camera.position.copy(pose.pos);
@@ -618,6 +662,8 @@ renderer.setAnimationLoop((t) => {
   else adapt(t);
   const pr = progress();
   if (!scrolledOnce && pr > 0.004) { scrolledOnce = true; document.body.classList.add("scrolled"); }
+  const atGate = gated && pr > GATE_T - 0.006;
+  if (atGate !== document.body.classList.contains("at-gate")) document.body.classList.toggle("at-gate", atGate);
   applyCamera(pr);
   camera.updateMatrixWorld();
   camera.getWorldDirection(camDir);
@@ -642,7 +688,9 @@ renderer.setAnimationLoop((t) => {
 await renderer.compileAsync(scene, camera);
 // The opening's images go up now, behind the loader, rather than stalling its first frames.
 for (const t of Object.values(textures)) renderer.initTexture(t);
-requestAnimationFrame(() => document.body.classList.add("ready"));
+requestAnimationFrame(() => { document.body.classList.add("ready"); performance.mark("opening-ready"); });
+scrollLocked = false;
+if (!focus.active && !indexOpen) lenis.start();
 const rest = loadRest();
 
 window.__site = { space, get surface() { return surface; }, get under() { return under; }, get sky() { return sky; }, get terrain() { return terrain; }, camera, rail, rest, renderer, scene };
@@ -653,12 +701,21 @@ await rest;
 warm = [CUT_T + 0.012, rail.timeOf("polytopia"), 0.36, 0.45, SURFACE_T, (rail.follow[0] + rail.follow[1]) / 2, rail.follow[1] - 0.006,
   rail.timeOf("tunnel"), rail.timeOf("controls"), rail.timeOf("dn600")];
 await ready;
-scrollLocked = false;
-if (!focus.active && !indexOpen) lenis.start();
-$("hero-down-text").textContent = "Scroll to descend ↓";
+gated = false;
+applyGate();
+unlock();
+performance.mark("descent-ready");   // timing: performance.getEntriesByType("mark")
+if (!isMobile) loadTex("clouds4k", `${BASE}assets/earth/clouds-4k.webp`).then(() => {
+  renderer.initTexture(textures.clouds4k);
+  const old = textures.clouds;
+  space.setClouds(textures.clouds4k);
+  delete textures.clouds;
+  old.dispose();
+});
+document.body.classList.remove("at-gate");
 document.body.classList.add("loaded");
 for (const h of (qs.get("hide") || "").split(",").filter(Boolean)) ({ space, surface, under, sky, terrain })[h].group.visible = false;
-if (qs.has("t")) lenis.scrollTo(parseFloat(qs.get("t")) * lenis.limit, { immediate: true });
+if (qs.has("t")) lenis.scrollTo(parseFloat(qs.get("t")) * railLimit, { immediate: true });
 if (qs.has("open")) {
   const id = qs.get("open");
   const p = pickables.find((q) => q.id === id && (q.id !== "galaxy" || q.galaxy === parseInt(qs.get("g") || "0", 10)));
