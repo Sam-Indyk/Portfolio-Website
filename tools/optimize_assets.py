@@ -5,8 +5,8 @@ Shrink the site's runtime assets (run after the other asset tools):
 
 - JPG/PNG textures in public/assets -> WebP (originals removed). Earth day/cloud maps are capped at
   4096 px; the seal at 512 px.
-- The underground's detail maps (HALF) are halved to 512 px: they tile densely under soft light, where
-  the finer level is never seen.
+- The road and tunnel lining's detail maps (HALF) are halved to 512 px, where the finer level is never
+  seen. Not the rock face's (cliff_side): it is seen close up and visibly softens.
 - sky-1k.hdr -> 512 x 256, same name. It is never shown, only turned into the plaza's soft reflections
   and ambient light (sky-backdrop.webp is the visible sky).
 - dn600.bin (float32 positions, uint32 indices) -> dn600q.bin: positions quantized to uint16 within
@@ -45,7 +45,7 @@ for name, w in [("galaxies.jpg", None), ("sky-backdrop.jpg", None), ("au-seal.pn
         webp(A / name, max_w=w, quality=88)
 
 # ---- half-size detail maps ----
-HALF = ["asphalt_02/nor", "asphalt_02/rough", "cliff_side/nor", "brushed_concrete_2/nor"]
+HALF = ["asphalt_02/nor", "asphalt_02/rough", "brushed_concrete_2/nor"]
 
 
 def halve(f: Path):
