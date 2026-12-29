@@ -65,4 +65,4 @@ Polytopia replays come from `polytopia-zero/scripts/record_replay.py --p0 net --
 
 ## Credits
 
-Earth and Texas: NASA Blue Marble. Night lights, clouds, normal and specular maps: Solar System Scope (CC BY 4.0). Galaxies: Galaxy Zoo 2 / SDSS. Austin imagery: USDA NAIP via USGS; elevation: USGS 3DEP (public domain). Sky, ground, plaster, stone, concrete, asphalt, rock and wood: Poly Haven (CC0).
+Earth and Texas: NASA Blue Marble. Night lights, clouds, normal and specular maps: Solar System Scope (CC BY 4.0). Galaxies: Galaxy Zoo 2 / SDSS. Austin imagery: USDA NAIP via USGS; elevation: USGS 3DEP (public domain). Sky, ground, plaster, stone, concrete, asphalt, rock and wood: Poly Haven (CC0). The Loop's cars: adapted (simplified, recoloured, plates removed) from ["Tesla M3 model"](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by wintrez ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
