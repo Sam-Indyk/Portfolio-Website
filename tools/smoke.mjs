@@ -86,10 +86,10 @@ async function scene(name) {
 const difference = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;   // 0-255
 const contrast = (a) => a.reduce((m, v) => Math.max(m, v), 0) - a.reduce((m, v) => Math.min(m, v), 255);
 
-// Turns the wheel, as a visitor would, until the page is at least this far down (0 to 1).
-const depth = () => page.evaluate(() => scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight));
-const wheelTo = (what, to) => until(what, async () => {
-  if (await depth() >= to) return true;
+// Turns the wheel, as a visitor would, until the page is this many screens down. Counted in screens, not
+// as a share of the page, because the page is shorter until the descent has loaded.
+const wheelTo = (what, screens) => until(what, async () => {
+  if (await page.evaluate(() => scrollY / innerHeight) >= screens) return true;
   await page.mouse.wheel(0, 300);
   return false;
 });
@@ -102,9 +102,9 @@ try {
   await until("the loader clears", async () => !(await loadingShown()));
 
   const views = [["orbit", await scene("1-orbit")]];
-  await wheelTo("scrolling reaches Austin", 0.45);
+  await wheelTo("scrolling reaches Austin", 3.6);
   views.push(["Austin", await scene("2-austin")]);
-  await wheelTo("scrolling reaches the end", 0.99);
+  await wheelTo("scrolling reaches the end", 7.9);
   views.push(["the end", await scene("3-end")]);
 
   for (const [name, pixels] of views) {
