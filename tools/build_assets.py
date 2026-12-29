@@ -8,10 +8,6 @@ Build binary assets for the 3D site.
       -> public/assets/galaxies-gray.bin   the 64×64 grayscale PCA input for every slot,
          so clicking any sky galaxy can show its eigen-decomposition.
 
-  python tools/build_assets.py tbm <viewer JSON>
-      -> public/assets/dn600.bin + dn600.json   the UATXcavators DN600 model (one
-         revision of uatxcavators-tbm/viewer/data), parts merged per material colour.
-
 Run the galaxies step with EigenGalactic's venv (needs galaxy-datasets, Pillow, numpy).
 """
 
@@ -89,35 +85,5 @@ def galaxies(eg_dir):
     print(f"galaxies.jpg: {len(rows)} galaxies ({len(test_rows)} with eigen-decompositions)")
 
 
-def tbm(viewer_json):
-    d = json.load(open(viewer_json))
-    by_color = {}
-    for p in d["parts"]:
-        if p["group"] == "Fixture":
-            continue
-        pos = np.asarray(p["pos"], np.float32).reshape(-1, 3)
-        idx = np.asarray(p["idx"], np.uint32).reshape(-1, 3)
-        # "dx" is the viewer's explode offset; the assembled pose ignores it.
-        by_color.setdefault((p["color"], p["group"]), []).append((pos, idx))
-
-    chunks, meshes, offset = [], [], 0
-    for (color, group), parts in sorted(by_color.items()):
-        verts, tris, base = [], [], 0
-        for pos, idx in parts:
-            verts.append(pos)
-            tris.append(idx + base)
-            base += len(pos)
-        v = np.concatenate(verts).astype(np.float32)
-        t = np.concatenate(tris).astype(np.uint32).ravel()
-        meshes.append({"color": color, "group": group, "v": [offset, len(v)], "i": [offset + v.nbytes, len(t)]})
-        chunks += [v.tobytes(), t.tobytes()]
-        offset += v.nbytes + t.nbytes
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "dn600.bin").write_bytes(b"".join(chunks))
-    (OUT / "dn600.json").write_text(json.dumps({"units": "mm", "axis": "x", "meshes": meshes}))
-    print(f"dn600.bin: {len(meshes)} meshes, {offset / 1e6:.1f} MB")
-
-
 if __name__ == "__main__":
-    {"galaxies": galaxies, "tbm": tbm}[sys.argv[1]](Path(sys.argv[2]))
+    galaxies(Path(sys.argv[2]))

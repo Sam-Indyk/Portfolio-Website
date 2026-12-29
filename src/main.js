@@ -504,7 +504,7 @@ let eigenData = null, eigenMod = null;
 
 function linksHTML(item) {
   const parts = [];
-  if (item.demo) parts.push(`<button class="btn solid" data-demo="${item.demo}" data-title="${item.title}">Launch demo</button>`);
+  if (item.demo) parts.push(`<button class="btn solid" data-demo="${item.demo}" data-title="${item.demoTitle || item.title}">${item.demoLabel || "Launch demo"}</button>`);
   for (const [label, href] of item.links || []) parts.push(`<a class="btn" href="${href}" target="_blank" rel="noopener">${label} ↗</a>`);
   return parts.length ? `<div class="p-links">${parts.join("")}</div>` : "";
 }
@@ -521,12 +521,13 @@ async function fillPanel(p) {
       <p class="u-eyebrow mono">${item.title}</p><h2 class="u-motto">${item.motto}</h2>
       <p class="u-role">Samuel Indyk · <em>${item.meta}</em></p></header>
       <p class="u-lead">${item.body}</p>${voteHTML()}
-      <ol class="docket">${item.docket.map(([b, s], i) => `<li><span class="mono">${numerals[i]}.</span><div><b>${b}.</b> ${s}</div></li>`).join("")}</ol>`;
+      <ol class="docket">${item.docket.map(([b, s], i) => `<li><span class="mono">${numerals[i]}.</span><div><b>${b}.</b> ${s}</div></li>`).join("")}</ol>
+      <h3 class="record-head mono">The Union's past events</h3>
+      <ul class="record">${item.record.map(([d, t, who]) => `<li><span class="mono">${d}</span><div><b>${t}</b>${who ? `<i>${who}</i>` : ""}</div></li>`).join("")}</ul>`;
   } else {
     if (item.seal) html += `<img class="p-seal" src="${BASE}assets/au-seal.webp" alt="Austin Union Society seal">`;
     html += `<p class="p-meta mono">${item.meta}</p><h2 class="p-title">${item.title}</h2><p class="p-body">${item.body}</p>`;
   }
-  if (item.guests) html += `<p class="p-body">${item.guests}</p>`;
   if (item.points) html += `<ul class="p-points">${item.points.map((s) => `<li>${s}</li>`).join("")}</ul>`;
   if (item.figures) html += `<div class="p-figs">${item.figures.map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join("")}</div>`;
   if (p.id === "galaxy") html += `<div class="eg" id="eg"></div>`;
@@ -674,8 +675,8 @@ renderer.setAnimationLoop((t) => {
     // the car on it are seen in section.
     const peel = sstep(rail.follow[0] - 0.0175, rail.follow[0], pr);
     terrain.setCut(peel > 0 ? THREE.MathUtils.lerp(CUT_Z + 70, CUT_Z, peel) : 1e5);
-    // The DN600 creeps across as the descent goes deep, slowing as it reaches the centre.
-    const run = clamp01((pr - rail.timeOf("tunnel")) / (rail.timeOf("dn600") - rail.timeOf("tunnel")));
+    // The TBM creeps across as the descent goes deep, slowing as it reaches the centre.
+    const run = clamp01((pr - rail.timeOf("tunnel")) / (rail.timeOf("tbm") - rail.timeOf("tunnel")));
     under.update(t, camera, 1 - (1 - run) * (1 - run), rail.loopS(pr));
     if (camera.position.y < 0) for (const p of pickables) if (p.dynamic) p.box.setFromObject(p.object);
   }
@@ -699,7 +700,7 @@ window.__lenis = lenis;
 const qs = new URLSearchParams(location.search);
 await rest;
 warm = [CUT_T + 0.012, rail.timeOf("polytopia"), 0.36, 0.45, SURFACE_T, (rail.follow[0] + rail.follow[1]) / 2, rail.follow[1] - 0.006,
-  rail.timeOf("tunnel"), rail.timeOf("controls"), rail.timeOf("dn600")];
+  rail.timeOf("tunnel"), rail.timeOf("controls"), rail.timeOf("tbm")];
 await ready;
 gated = false;
 applyGate();

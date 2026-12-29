@@ -234,6 +234,12 @@ html.lenis-stopped #gl { touch-action: none; }
   background: rgba(0, 0, 0, 0.22); color: #cdbfa6; font-size: 14.5px; line-height: 1.5; }
 .docket li > span { color: #d9b26a; padding-top: 2px; }
 .docket b { color: #f6ecd9; font-weight: 500; }
+.record-head { color: #d9b26a; font-weight: 400; margin: 26px 0 6px; }
+.record { list-style: none; margin: 0 0 22px; padding: 0; }
+.record li { display: grid; grid-template-columns: 82px 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid rgba(217, 178, 106, 0.16); }
+.record li > span { color: #d9b26a; padding-top: 3px; white-space: nowrap; }
+.record b { display: block; font: 400 17px/1.3 var(--serif); color: #f6ecd9; }
+.record i { display: block; font-style: normal; font-size: 13.5px; line-height: 1.45; color: #cdbfa6; }
 #panel.union .vote { border-color: rgba(217, 178, 106, 0.25); margin: 4px 0 22px; }
 #panel.union .vote-head { color: #d9b26a; }
 #panel.union .p-body { color: #cdbfa6; }

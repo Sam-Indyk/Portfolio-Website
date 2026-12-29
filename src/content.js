@@ -43,10 +43,23 @@ export const ITEMS = {
       ["The weekly sitting", "The gavel opens the meeting, then a short challenge debate, a skills workshop, and a team debate on a motion posted a week in advance."],
       ["Crash courses", "Day-long intensives with UATX faculty on rhetoric and style, building substantive arguments, and rebuttal and cross-examination."],
       ["Open forums and guest debates", "Public nights on hard questions, plus headline speakers from outside the university."],
-      ["The institution", "A charter, elections, member matriculation and a term debate competition, so the Union outlasts any one class."],
+      ["The institution", "An independent Texas nonprofit with 501(c)(3) status. A charter, elections, member matriculation and a term debate competition, so the Union outlasts any one class."],
     ],
-    guests: "Guests have included Niall Ferguson, Jonathan Pageau, Phil Magness and Clara Mattei.",
-    links: [["austinunion.org", "https://www.austinunion.org"], ["YouTube", "https://www.youtube.com/@AustinUnionSociety"]],
+    // Past events as listed on austinunion.org/events-1, newest first: [date, what, who or null].
+    record: [
+      ["Nov 2026", "Public speaking crash course", null],
+      ["Oct 2026", "AI and Transhumanism", "Jonathan Pageau"],
+      ["Sep 2026", "Is Political Violence Ever Justified?", "Open forum"],
+      ["May 2026", "Is America Still a Republic?", "Open forum"],
+      ["Mar 2026", "Does Urbanization Promote Human Flourishing?", "Open forum"],
+      ["Feb 2026", "Is America a Christian Nation?", "Open forum"],
+      ["Nov 2025", "Beyond Athens and Jerusalem", "William Posey"],
+      ["Oct 2025", "Weekend crash course", null],
+      ["Jun 2025", "AI and the Future of Education", "Sir Niall Ferguson"],
+      ["May 2025", "Jason Calacanis, Dave Rubin and Joe Lonsdale", null],
+      ["Apr 2025", "Do We Need Marxism Today?", "Phil Magness and Clara Mattei"],
+    ],
+    links: [["austinunion.org", "https://www.austinunion.org"], ["Events", "https://austinunion.org/events-1"], ["YouTube", "https://www.youtube.com/@AustinUnionSociety"]],
   },
   whitehouse: {
     label: "OSTP · 2025",
@@ -73,19 +86,25 @@ export const ITEMS = {
       "Depth-camera gap sensing: corrected the rotation maths, engineered a self-cleaning mechanism, and took daily manual tunnel measurements to validate the algorithm.",
     ],
   },
-  dn600: {
+  tbm: {
     label: "UATXcavators",
     title: "UATXcavators",
     meta: "Mechanical and Software Lead · 2026–",
-    body: "Primary designer of a 600 mm slurry micro-TBM for The Boring Company's Not-a-Boring Competition, modelled in CadQuery. This is the model.",
-    links: [["Source", "https://github.com/Sam-Indyk/uatxcavators-tbm"], ["Control station", "https://github.com/Sam-Indyk/UatxcavatorsGUI"]],
+    body: "The University of Austin's student tunnelling team. The team is building a 20-inch pipe-jacking tunnel boring machine in Bastrop, Texas this winter, for The Boring Company's Not-a-Boring Competition in 2027. This is the team's model of it.",
+    points: [
+      "A rotating cutterhead digs through the clay while cylinders push the machine forward from a shallow pit, with a string of steel pipe behind it that lines the tunnel.",
+      "The earlier design was the DN600, a 600 mm slurry machine I was the primary designer of, modelled in CadQuery. Its assembly viewer steps through how it goes together.",
+    ],
+    links: [["DN600 source", "https://github.com/Sam-Indyk/uatxcavators-tbm"], ["Control station", "https://github.com/Sam-Indyk/UatxcavatorsGUI"]],
     demo: "/demos/tbm-viewer/index.html",
+    demoLabel: "DN600 assembly viewer",
+    demoTitle: "UATXcavators · DN600, the earlier design",
   },
   controls: {
     label: "Control station",
     title: "Operator interface",
     meta: "UATXcavators · PyQt5 · Modbus TCP · MQTT",
-    body: "The station the DN600 is run from: a PyQt5 operator interface that polls a Banner IO-Link master and a Phoenix Contact AXC 2152 PLC over Modbus TCP, drives the machine through its states (power off, init, pre-op warning, idle, running, fault), and publishes telemetry over MQTT for the competition.",
+    body: "The station the team's machine is run from: a PyQt5 operator interface that polls a Banner IO-Link master and a Phoenix Contact AXC 2152 PLC over Modbus TCP, drives the machine through its states (power off, init, pre-op warning, idle, running, fault), and publishes telemetry over MQTT for the competition.",
     points: [
       "Overview, Sensors, Controls, Telemetry and Config tabs, with a latching software FAULT button and a stacklight that mirrors the machine.",
       "Conditioning, cutterhead and thrust controls, live only while the machine is running; writes are blocked in fault.",
@@ -116,7 +135,7 @@ export const UNION_MOTIONS = [
 // The Index overlay: plain facts, newest first.
 export const INDEX = [
   ["2026–", "The Boring Company", "Software Engineering Intern", "tunnel"],
-  ["2026–", "UATXcavators", "Mechanical and Software Lead", "dn600"],
+  ["2026–", "UATXcavators", "Mechanical and Software Lead", "tbm"],
   ["2026", "Reduced-mass orbital AI inference", "arXiv:2604.07760", "iscr"],
   ["2026", "Polytopia-Zero", "Reinforcement learning", "polytopia"],
   ["2026", "Torchlight", "Hackathon", "capsule"],
