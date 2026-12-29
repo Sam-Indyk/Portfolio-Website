@@ -4,8 +4,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { flagMap, windowMap, leafClusterMap, glowMap } from "../textures.js";
-import { pbr, triplanar } from "../pbr.js";
+import { pbr, triplanar, neutral } from "../pbr.js";
 import { CUT_Z } from "./loop.js";
+import { LAWN_GLSL } from "./terrain.js";
 
 // The cross-section cut (loop.js): nothing stands in front of it, so from below the plaza sits behind its edge.
 export { CUT_Z };
@@ -166,7 +167,7 @@ function wavingFlag(time) {
   return flag;
 }
 
-export function buildSurface({ textures, renderer, isMobile, portrait = false, base = "/", motion = "" }) {
+export function buildSurface({ textures, renderer, isMobile, ground, portrait = false, base = "/", motion = "" }) {
   const group = new THREE.Group();
   const pickables = [];
   const time = { value: 0 };
@@ -209,7 +210,14 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
   const paveMaps = pbr("precast_stone_paving", 1, base);
   // Purely diffuse: the camera looks across the paving toward the low sun, and PBR's grazing-angle
   // Fresnel turns it into tan glare.
-  const pavement = triplanar(new THREE.MeshLambertMaterial({ map: paveMaps.map, color: new THREE.Color(2.6, 2.45, 2.25), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.12);
+  const pavement = triplanar(new THREE.MeshLambertMaterial({ map: paveMaps.map, color: new THREE.Color(0.66, 0.56, 0.43), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.3);
+  // Pale limestone flags in a running bond.
+  neutral(pavement, 0.139, 0.35, `
+    vec2 fs = vec2(1.8, 1.2), fp = vTriPos.xz / fs; fp.x += 0.5 * mod(floor(fp.y), 2.0);
+    vec2 fi = floor(fp), fe = (0.5 - abs(fract(fp) - 0.5)) * fs;
+    diffuseColor.rgb *= 0.86 + 0.28 * fract(sin(dot(fi, vec2(12.99, 78.23))) * 43758.5);
+    float fw = fwidth(vTriPos.z) + 0.006;
+    diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.012, 0.012 + fw, min(fe.x, fe.y)));`);
   // A walkway from where the viewer lands up to a wider apron at the Union's steps; lawn either side.
   const plaza = new THREE.Mesh(mergeGeometries([
     new THREE.PlaneGeometry(14, 30).translate(0, -13, 0),
@@ -222,6 +230,15 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
   // Warm limestone (white paint reads as flat grey-blue at dusk).
   const stone = triplanar(new THREE.MeshStandardMaterial({ map: plaster.map, roughnessMap: plaster.roughnessMap, color: 0xfff3e0, roughness: 1, envMapIntensity: 0.65 }), 0.3);
   const stoneDark = triplanar(new THREE.MeshStandardMaterial({ map: plaster.map, roughnessMap: plaster.roughnessMap, color: 0xd9d2c4, roughness: 1, envMapIntensity: 0.7 }), 0.3);
+  neutral(stone, 0.375, 0.5); neutral(stoneDark, 0.375, 0.5);
+  stone.color.setRGB(0.50, 0.44, 0.355); stoneDark.color.setRGB(0.42, 0.36, 0.29);
+  // The Union's own stone: lit at dusk by uplights at the column feet and along the cornice.
+  const auStone = neutral(triplanar(new THREE.MeshStandardMaterial({ map: plaster.map, roughnessMap: plaster.roughnessMap, color: new THREE.Color(0.47, 0.40, 0.31), roughness: 1, envMapIntensity: 0.65 }), 0.3), 0.375, 0.4, `
+    float up = 1.0 - smoothstep(0.3, 0.9, abs(vTriN.y));
+    float hgt = vTriPos.y;
+    if (hgt > 1.4 && hgt < 15.3) wash = vec3(1.0, 0.60, 0.27) * up * (1.05 * exp(-(hgt - 1.45) * 0.30) + 0.03);
+    if (hgt > 17.3) wash = vec3(1.0, 0.62, 0.30) * up * (0.50 * exp(-(hgt - 17.4) * 0.40) + 0.02);
+    if (vTriN.y < -0.5) wash = vec3(1.0, 0.62, 0.32) * 0.35;`);
   const woodMaps = pbr("wood_floor", 1, base);
   const woodFloor = triplanar(new THREE.MeshStandardMaterial({ map: woodMaps.map, roughnessMap: woodMaps.roughnessMap, color: 0x8a5a3c, roughness: 0.9 }), 0.45);
   const warmLit = new THREE.MeshStandardMaterial({ color: 0x2a1a0a, emissive: 0xffb362, emissiveIntensity: 1.6 });
@@ -357,20 +374,33 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
   // ---------- Austin Union chamber: front and centre ----------
   const au = new THREE.Group();
   const AW = 26, AD = 18, AH = 9.5;
-  au.add(new THREE.Mesh(mergeGeometries([box(AW + 4, 0.5, AD + 4, 0, 0.25), box(AW + 2, 0.5, AD + 2, 0, 0.75)]), stone));
+  au.add(new THREE.Mesh(mergeGeometries([box(AW + 4, 0.5, AD + 4, 0, 0.25), box(AW + 2, 0.5, AD + 2, 0, 0.75)]), auStone));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(AW, AD), woodFloor);
   floor.rotation.x = -Math.PI / 2; floor.position.y = 1.01;
   au.add(floor);
   const cols = [];
   for (let i = 0; i < 6; i++) cols.push([-AW / 2 + 1 + i * ((AW - 2) / 5), 1, AD / 2 - 0.6]);
   for (const x of [-AW / 2 + 1, AW / 2 - 1]) for (let i = 1; i < 4; i++) cols.push([x, 1, AD / 2 - 0.6 - i * ((AD - 2) / 3)]);
-  au.add(columns(cols, AH, 0.5, stone));
+  au.add(columns(cols, AH, 0.5, auStone));
   // Dark walnut panelling behind, so the maroon banner reads as its own colour.
   const back = new THREE.Mesh(new THREE.BoxGeometry(AW - 1, AH, 0.6), new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.7 }));
   back.position.set(0, 1 + AH / 2, -AD / 2 + 0.6);
   au.add(back);
-  au.add(new THREE.Mesh(mergeGeometries([box(AW + 1, 0.9, AD + 1, 0, 1 + AH + 0.45), box(AW + 1.6, 0.6, AD + 1.6, 0, 1 + AH + 1.2)]), stone));
-  const gable = new THREE.Mesh(pediment(AW + 1.6, 4.6, AD + 1.4), stone);
+  // Walnut panelling on it: pilasters and rails, with gilt beading in each panel; clear behind the banner.
+  {
+    const z = -AD / 2 + 0.95, posts = [-12.1, -9.1, -6.1, -3.1, 3.1, 6.1, 9.1, 12.1], wood = [], beading = [];
+    for (const x of posts) wood.push(box(0.5, AH, 0.22, x, 1 + AH / 2, z));
+    for (const y of [1.3, 9.9]) wood.push(box(AW - 1, 0.6, 0.2, 0, y, z));
+    for (const sx of [-1, 1]) wood.push(box(9.4, 0.22, 0.2, sx * 7.8, 4.1, z));
+    for (const x of [-10.6, -7.6, -4.6, 4.6, 7.6, 10.6]) for (const [y0, y1] of [[4.5, 9.3], [1.85, 3.75]]) {
+      for (const y of [y0, y1]) beading.push(box(2, 0.05, 0.05, x, y, z - 0.02));
+      for (const sx of [-1, 1]) beading.push(box(0.05, y1 - y0, 0.05, x + sx, (y0 + y1) / 2, z - 0.02));
+    }
+    au.add(new THREE.Mesh(mergeGeometries(wood), new THREE.MeshStandardMaterial({ color: 0x4e3020, roughness: 0.55 })),
+      new THREE.Mesh(mergeGeometries(beading), new THREE.MeshStandardMaterial({ color: 0xb08a3c, metalness: 0.8, roughness: 0.4 })));
+  }
+  au.add(new THREE.Mesh(mergeGeometries([box(AW + 1, 0.9, AD + 1, 0, 1 + AH + 0.45), box(AW + 1.6, 0.6, AD + 1.6, 0, 1 + AH + 1.2)]), auStone));
+  const gable = new THREE.Mesh(pediment(AW + 1.6, 4.6, AD + 1.4), auStone);
   gable.position.y = 1 + AH + 1.5;
   au.add(gable);
   const dentA = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.26, 0.26), stoneDark, 90);
@@ -433,7 +463,7 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
     glow(au, x, 1 + AH - 1.6, -0.6, 3.4);
   }
   for (const sx of [-1, 1]) glow(au, sx * 4.2, 2.3, -AD / 2 + 4.0, 0.9);
-  const inLight = new THREE.PointLight(0xffb870, 260, 32, 2);
+  const inLight = new THREE.PointLight(0xffb878, 430, 40, 2);
   inLight.position.set(0, 7.5, -2);
   au.add(inLight);
   shadowAll(au);
@@ -501,7 +531,7 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
   // Crowns built from alpha-cut leaf cards; card normals point away from the crown centre so the
   // crown shades like a soft volume, not like flat planes.
   const leafTex = leafClusterMap();
-  const leaf = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, color: 0x6d9262, roughness: 0.9, envMapIntensity: 0.35 });
+  const leaf = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, color: 0xa3a062, roughness: 1, envMapIntensity: 0.9, emissive: 0x1c2210, emissiveIntensity: 0.55 });
   // Both faces of a card keep its crown-shaped normal: by default the back face's normal flips, so half
   // the leaves on a crown's shaded side lit up gold as if they faced the sun.
   leaf.onBeforeCompile = (sh) => {
@@ -512,13 +542,16 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
     let cs2 = seed;
     const r = () => ((cs2 = (cs2 * 16807) % 2147483647) / 2147483647);
     const cards = [], n = new THREE.Vector3(), c = new THREE.Vector3(), e = new THREE.Euler();
-    for (let i = 0; i < 48; i++) {
+    const leaves = isMobile ? 48 : 84;
+    for (let i = 0; i < leaves; i++) {
       c.randomDirection().multiplyScalar(0.55 + Math.sqrt(r()) * 0.5);
-      c.set(c.x * 2.7, c.y * 2.2, c.z * 2.7);
-      const g = new THREE.PlaneGeometry(2.1, 2.1);
+      // Four overlapping lobes, so the outline is uneven.
+      const lobe = [[0, 0.7, 0], [1.5, -0.3, 0.6], [-1.4, -0.2, 0.9], [0.2, -0.4, -1.5]][i % 4];
+      c.set(c.x * 1.75 + lobe[0], c.y * 1.45 + lobe[1], c.z * 1.75 + lobe[2]);
+      const g = new THREE.PlaneGeometry(1.7, 1.7);
       g.applyQuaternion(new THREE.Quaternion().setFromEuler(e.set(r() * Math.PI, r() * Math.PI, r() * Math.PI)));
       g.translate(c.x, c.y, c.z);
-      n.copy(c).normalize().multiplyScalar(0.75).add(new THREE.Vector3(0, 0.35, 0)).normalize();
+      n.copy(c).normalize().multiplyScalar(0.75).add(new THREE.Vector3(0, 0.75, 0.25)).normalize();
       const na = g.getAttribute("normal");
       for (let k = 0; k < na.count; k++) na.setXYZ(k, n.x, n.y, n.z);
       cards.push(g);
@@ -526,14 +559,15 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
     return mergeGeometries(cards);
   };
   const crownGeos = [crownGeo(11), crownGeo(23), crownGeo(37)];
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 4, 7);
+  const trunkGeo = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.27, 3.4, 8).translate(0, -0.3, 0),
+    ...[[0.5, 0.2], [-0.45, 1.9], [0.4, 3.6], [-0.55, 5.1]].map(([lean, turn]) => new THREE.CylinderGeometry(0.05, 0.11, 3.2, 6).translate(0, 1.6, 0).rotateZ(lean).rotateY(turn).translate(0, 1.1, 0))]);
   const bark = new THREE.MeshStandardMaterial({ color: 0x2b2219, roughness: 1 });
   let ts = 5;
   const rr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
   // Zilker's own trees: one wherever the aerial imagery shows canopy (tools/austin_terrain.py), nearest
   // first, so each stands on its own crown in the photo. Kept clear of the buildings, the forecourt,
   // the lines of sight from the landing spot to the White House and the rotunda, and the strip in
-  // front of the cut where the camera follows the car down into the Loop.
+  // front of the cut, which is taken away as the camera goes below ground.
   const clear = [[LAY.wh[0], LAY.wh[1], 38 * LAY.wh[2]], [LAY.ro[0], LAY.ro[1], 18], [0, LAY.au[1], 28]];
   const eye = new THREE.Vector2(0, 40);
   const sight = (x, z, [bx, bz], r) => {
@@ -554,16 +588,56 @@ export function buildSurface({ textures, renderer, isMobile, portrait = false, b
     trunks.setMatrixAt(i, m.compose(p.set(x, 2 * sz, z), q.identity(), sc.setScalar(sz)));
     const c = crowns[i % crowns.length];
     q.setFromEuler(new THREE.Euler(0, rr() * Math.PI * 2, 0));
-    c.setMatrixAt(c.count++, m.compose(p.set(x, 6.6 * sz, z), q, sc.set(sz, sz * (0.9 + rr() * 0.3), sz).multiplyScalar(0.95 + rr() * 0.25)));
+    c.setMatrixAt(c.count++, m.compose(p.set(x, 5.9 * sz, z), q, sc.set(sz, sz * (0.9 + rr() * 0.3), sz).multiplyScalar(0.95 + rr() * 0.25)));
   });
   trunks.castShadow = true;
   crowns.forEach((c) => { c.castShadow = c.receiveShadow = true; });
   group.add(trunks, ...crowns);
 
+  // ---------- grass: real blades near where the camera passes, thinning and shrinking with distance ----------
+  {
+    const pos = [], nor = [], col = [];
+    for (let b = 0; b < 6; b++) {   // a tuft: six leaning blades, darker at the root
+      const a = b * 1.05 + 0.3, w = 0.016, h = 0.13 + 0.05 * ((b * 7) % 3), dx = Math.cos(a), dz = Math.sin(a);
+      const ox = Math.cos(a * 2.3) * 0.09, oz = Math.sin(a * 2.3) * 0.09;
+      pos.push(ox - w * dz, 0, oz + w * dx, ox + w * dz, 0, oz - w * dx, ox + dx * 0.07, h, oz + dz * 0.07);
+      for (const v of [0.8, 0.8, 1.35]) { nor.push(0, 1, 0); col.push(v, v, v * 0.92); }   // lit like the ground
+    }
+    const tuft = new THREE.BufferGeometry();
+    for (const [name, data] of [["position", pos], ["normal", nor], ["color", col]]) tuft.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
+    const blades = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    blades.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { maskNear: ground.maskNear, nearH: ground.nearH, cutZ: ground.cutZ });
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", `#include <common>\nuniform sampler2D maskNear; uniform float nearH, cutZ;\n${LAWN_GLSL}`)
+        // Blades grow only on lawn (not paths or water), and go with the ground in front of the section.
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          vec2 at = instanceMatrix[3].xz;
+          transformed *= at.y > cutZ ? 0.0 : lawnAt(at, texture2D(maskNear, (at.yx + nearH) / (2.0 * nearH)).g);`);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
+    };
+    // Where the camera is near the ground: the landing, then a little further back as it sinks.
+    const eyes = isMobile ? [[0, 72], [0, 54]] : [[0, 36], [0, 47]];
+    const near = (x, z) => Math.min(...eyes.map(([ex, ez]) => Math.hypot(x - ex, z - ez)));
+    const paved = (x, z) => (Math.abs(x) < 7.1 && z > -3 && z < 28.1) || (Math.abs(x) < 22.1 && z > -13.2 && z < 1.1) || (Math.abs(x) < 23 && z < -13 && z > -47);
+    const N = isMobile ? 26000 : 90000, tufts = new THREE.InstancedMesh(tuft, blades, N), tint = new THREE.Color();
+    let gs = 77, n = 0;
+    const r = () => ((gs = (gs * 16807) % 2147483647) / 2147483647);
+    for (let tries = 0; n < N && tries < 1.5e6; tries++) {
+      const x = -70 + r() * 140, z = 66 - r() * 125, d = near(x, z);
+      if (r() > (17 / d) ** 2 || paved(x, z)) continue;
+      const size = (0.7 + r() * 0.6) * (1 - 0.8 * THREE.MathUtils.smoothstep(d, 22, 75)), v = 0.8 + r() * 0.45;
+      tufts.setMatrixAt(n, m.compose(p.set(x, 0, z), q.setFromEuler(new THREE.Euler(0, r() * Math.PI * 2, 0)), sc.set(size * 1.3, size, size * 1.3)));
+      tufts.setColorAt(n++, tint.setRGB(0.23 * v, 0.33 * v, 0.095 * v));
+    }
+    tufts.count = n;
+    tufts.receiveShadow = true;
+    group.add(tufts);
+  }
   // Lamps in pairs along the walkway.
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.6, roughness: 0.4 });
   const globe = new THREE.MeshStandardMaterial({ color: 0xfff0d8, emissive: 0xffc77a, emissiveIntensity: 4 });
-  const lamps = [-10, -10, 6, 6, 22, 22].map((z, i) => [(i % 2 ? 1 : -1) * 8.5, z]);
+  const lamps = [-10, -10, 6, 6].map((z, i) => [(i % 2 ? 1 : -1) * 8.5, z]);
   const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 4, 8), lampMat, lamps.length);
   const globes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.28, 12, 8), globe, lamps.length);
   lamps.forEach(([x, z], i) => {

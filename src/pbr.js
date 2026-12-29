@@ -88,3 +88,23 @@ export function triplanar(material, scale = 0.25) {
   material.customProgramCacheKey = () => `tri-${scale}`;
   return material;
 }
+
+// A triplanar material that keeps its texture's grain but not its colour (material.color sets that).
+// mean: the texture's average luminance (linear); strength: how much grain shows. extra: GLSL that can
+// draw on the surface (world position vTriPos, normal vTriN, diffuseColor) and set `wash`, light that
+// falls on it without costing a real lamp.
+export function neutral(material, mean, strength, extra = "") {
+  const triplanarCompile = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = (sh, renderer) => {
+    triplanarCompile(sh, renderer);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("diffuseColor *= tri(map);", `
+        float grain = dot(tri(map).rgb, vec3(0.3, 0.59, 0.11)) / ${mean.toFixed(4)};
+        diffuseColor.rgb *= mix(1.0, clamp(grain, 0.2, 1.8), ${strength.toFixed(3)});
+        vec3 wash = vec3(0.0);
+        ${extra}`)
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += wash * diffuseColor.rgb;");
+  };
+  material.customProgramCacheKey = () => `${key}|${mean}|${strength}|${extra}`;
+  return material;
+}

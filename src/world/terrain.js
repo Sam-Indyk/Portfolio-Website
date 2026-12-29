@@ -7,11 +7,17 @@
 import * as THREE from "three";
 import { pbr } from "../pbr.js";
 import { SKY_GLSL } from "./sky.js";
-import { RAMP } from "./loop.js";
 import { SLAB_W } from "./surface.js";
 
 const FLAT_R0 = 420, FLAT_R1 = 1200;   // the plaza's ground is level out to R0, real terrain from R1
 const EXAGGERATION = 1.25;             // a little extra relief reads better from altitude at low sun
+// How much of the ground is mown lawn, from the near-infrared mask's vegetation (veg): all of the open
+// lawn round the plaza counts, whatever the photo shows there.
+export const LAWN_GLSL = /* glsl */ `
+  float lawnAt(vec2 xz, float veg) {
+    vec2 e = min(xz - vec2(-75.0, -120.0), vec2(75.0, 40.0) - xz);
+    return smoothstep(0.12, 0.4, veg + 0.35 * smoothstep(0.0, 15.0, min(e.x, e.y)));
+  }`;
 const EDGE = 2600;                     // last stretch of the elevation grid eases to a constant height
 
 function sampler(dem, n, far) {
@@ -96,6 +102,7 @@ export function buildTerrain({ textures, sky, isMobile, base = "/" }) {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         ${SKY_GLSL}
+        ${LAWN_GLSL}
         varying vec3 vTW;
         uniform sampler2D nearMap, farMap, plazaMap, texasMap, maskNear, maskFar, grassMap;
         uniform float nearH, plazaH, cutZ; uniform vec2 farX, farZ, texLat, texLon; uniform vec4 origin;
@@ -120,8 +127,6 @@ export function buildTerrain({ textures, sky, isMobile, base = "/" }) {
         }`)
       .replace("#include <map_fragment>", `
         vec2 xz = vTW.xz;
-        // The Loop's portal ramp cuts down through the lawn here (underground.js builds its walls).
-        if (xz.x > ${RAMP.x0.toFixed(1)} && xz.x < ${RAMP.x1.toFixed(1)} && xz.y > ${RAMP.z0.toFixed(1)} && xz.y < ${RAMP.z1.toFixed(1)}) discard;
         // The cross-section: going below ground, the ground in front of the cut face is taken away.
         if (xz.y > cutZ && abs(xz.x) < ${(SLAB_W / 2).toFixed(1)}) discard;
         // Imagery: u runs east (z), v runs north (x).
@@ -149,6 +154,13 @@ export function buildTerrain({ textures, sky, isMobile, base = "/" }) {
         // it: lift the vegetation as the camera comes down, as a watered lawn would read.
         float eye = veg * (1.0 - water) * (1.0 - smoothstep(15.0, 120.0, cameraPosition.y));
         c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.3) * 2.0, eye);
+        // Close to the plaza the photo gives way to an even, mown lawn.
+        float dl = 1.0 - smoothstep(110.0, 260.0, length(xz - vec2(10.0, -40.0)));
+        float lk = dl * (1.0 - smoothstep(90.0, 400.0, cameraPosition.y)) * lawnAt(xz, veg) * (1.0 - water);
+        float big = vnoise(xz * 0.045) * 0.6 + vnoise(xz * 0.16) * 0.4, fine = dot(noTile(grassMap, xz * 0.31), vec3(0.3, 0.59, 0.11)) / 0.0544;
+        float mow = smoothstep(-0.25, 0.25, sin((xz.x + xz.y * 0.35) * 1.1));
+        vec3 lawn = mix(vec3(0.150, 0.225, 0.060), vec3(0.215, 0.285, 0.085), big) * mix(0.93, 1.07, mow) * mix(1.0, clamp(fine, 0.5, 1.6), 0.45 * near);
+        c = mix(c, lawn, lk * 0.92);
         diffuseColor.rgb *= c;`)
       .replace("#include <fog_fragment>", `
         // Water reflects the sky (strongest at grazing angles), broken up by a little ripple.
@@ -176,5 +188,5 @@ export function buildTerrain({ textures, sky, isMobile, base = "/" }) {
   for (const g of ring) group.add(new THREE.Mesh(g, mat));
   // Where the ground in front of the section ends (z); main.js slides it back to the cut face.
   const setCut = (z) => { uniforms.cutZ.value = z; };
-  return { group, height, edgeH, setCut };
+  return { group, height, edgeH, setCut, uniforms };
 }

@@ -38,7 +38,7 @@
       window.__pf = (url) => { const p = pending.get(url); pending.delete(url); asked.add(url); return p; };
       const opening = [`earth/day-${mobile ? "2k" : "4k"}.webp`, "earth/clouds-2k.webp", "earth/specular-2k.webp", "galaxies.webp", "galaxies.json"];
       const tex = { sparse_grass: "diff", precast_stone_paving: "diff", painted_plaster_wall: "diff rough", wood_floor: "diff rough",
-        cliff_side: "diff nor rough", brushed_concrete_2: "diff nor rough", asphalt_02: "diff nor rough" };
+        cliff_side: "diff nor rough", brushed_concrete_2: "diff rough", asphalt_02: "diff nor rough" };
       const rest = ["sky-1k.hdr", "sky-backdrop.json", "sky-backdrop.webp", "au-seal.webp", `austin/naip-far${mobile ? "-2k" : ""}.webp`,
         "austin/naip-near.webp", "austin/naip-plaza.webp", "austin/mask-near.webp", "austin/mask-far.webp", "austin/texas.webp",
         "austin/austin.json", "austin/dem.bin", "polytopia-game.json", "tbmq.json", "tbmq.bin",
