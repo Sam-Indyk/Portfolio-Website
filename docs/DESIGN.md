@@ -84,7 +84,9 @@ Agreed with Sam on 2026-10-29. This replaces the v1 prototype ("stacked slides")
   a running bond.
 - **Lawn and trees:** an even mown lawn replaces the photo near the plaza; instanced blades grow where
   the vegetation mask says lawn (90k tufts, 26k on phones). Trees have branches and lobed crowns.
-- No new downloads.
+- **Cars:** a real Tesla Model 3 model (wintrez, CC BY 4.0), cut from 8 MB to a compressed `tesla.bin` by
+  `tools/tesla_model.mjs`; its rims roll. The credit in the Index must stay.
+- Otherwise no new downloads.
 
 ## Concept
 

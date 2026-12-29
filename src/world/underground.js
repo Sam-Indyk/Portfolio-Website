@@ -5,6 +5,7 @@
 // face is z = CUT_Z.
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { glowMap } from "../textures.js";
 import { pbr, pbrRepeat, triplanar, neutral } from "../pbr.js";
 import { SLAB_W } from "./surface.js";
@@ -71,82 +72,28 @@ function halfTube(r, len, axis, mat) {
   return new THREE.Mesh(g, mat);
 }
 
-// Turbine-style aero wheel cover, drawn once: a dark disc, five swept lighter blades, the hub.
-function rimTexture() {
-  const S = 256, c = document.createElement("canvas");
-  c.width = c.height = S;
-  const g = c.getContext("2d");
-  g.translate(S / 2, S / 2);
-  g.fillStyle = "#2b2d31"; g.beginPath(); g.arc(0, 0, S / 2, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#8d939a";
-  for (let k = 0; k < 5; k++) {
-    g.save(); g.rotate((k / 5) * Math.PI * 2);
-    g.beginPath(); g.moveTo(18, -10);
-    g.bezierCurveTo(60, -30, 95, -20, 118, 14); g.lineTo(112, 36);
-    g.bezierCurveTo(90, 8, 58, 4, 22, 12); g.closePath(); g.fill();
-    g.restore();
+// The Tesla Model 3 (by wintrez, CC BY 4.0; tools/tesla_model.mjs), as one geometry per finish. Nose
+// toward +x, wheels on y = 0; `wheel` says where the four axle ends are and `rim` is one wheel's.
+async function loadTesla(base, fetchAs) {
+  const [meta, buf] = await Promise.all([fetchAs(`${base}assets/tesla.json`, "json"), fetchAs(`${base}assets/tesla.bin`, "arrayBuffer"), MeshoptDecoder.ready]);
+  const parts = {};
+  for (const [name, mm] of Object.entries(meta.meshes)) {
+    const v = new Uint8Array(mm.count * 12), i = new Uint8Array(mm.indices * 2);
+    MeshoptDecoder.decodeVertexBuffer(v, mm.count, 12, new Uint8Array(buf, ...mm.v));
+    MeshoptDecoder.decodeIndexBuffer(i, mm.indices, 2, new Uint8Array(buf, ...mm.i));
+    // Each vertex: uint16 position within the part's bounding cube, then an int8 normal.
+    const u16 = new Uint16Array(v.buffer), i8 = new Int8Array(v.buffer), pos = new Float32Array(mm.count * 3), nor = new Int8Array(mm.count * 3);
+    for (let k = 0; k < mm.count; k++) for (let a = 0; a < 3; a++) {
+      pos[k * 3 + a] = mm.min[a] + (u16[k * 6 + a] / 65535) * mm.size;
+      nor[k * 3 + a] = i8[k * 12 + 8 + a];
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(i.buffer), 1));
+    parts[name] = g;
   }
-  g.strokeStyle = "#5d6168"; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, S / 2 - 5, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = "#1c1d20"; g.beginPath(); g.arc(0, 0, 24, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#a9aeb4"; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 2); g.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-// A Tesla Model 3-like saloon, made for the side-on view: its side profile (wheel arches cut in)
-// extruded across the car's width with rounded edges, a narrower dark glasshouse on top, black wheel
-// wells and door seams, and aero wheels (separate, so they can roll). Nose toward +x, wheels on y = 0;
-// 4.69 m long, 1.85 m wide, 1.44 m tall, 2.875 m wheelbase.
-function carGeometries() {
-  const R = 0.335, XF = 1.505, XR = -1.37, W = 1.25, T = 0.3, Z = W / 2 + T;   // tyre radius, axles; the sides are at z = ±Z
-  const arch = (cx, pts) => {
-    for (let i = 0; i <= 16; i++) { const a = -0.22 + ((Math.PI + 0.44) * i) / 16; pts.push([cx + 0.42 * Math.cos(a), 0.33 + 0.42 * Math.sin(a)]); }
-  };
-  // Clockwise from under the nose: sill and arches, up the tail, forward along the beltline and hood.
-  const side = [[2.2, 0.17], [XF + 0.46, 0.19]];
-  arch(XF, side);
-  side.push([XF - 0.46, 0.19], [XR + 0.46, 0.19]);
-  arch(XR, side);
-  side.push([XR - 0.46, 0.2], [-2.1, 0.22], [-2.22, 0.28], [-2.3, 0.42], [-2.335, 0.6], [-2.345, 0.85], [-2.34, 0.98], [-2.3, 1.05], [-2.15, 1.045],
-    [-1.55, 1.02], [-0.5, 0.985], [0.85, 0.94], [1.05, 0.91], [1.4, 0.85], [1.8, 0.75], [2.1, 0.66], [2.24, 0.6], [2.32, 0.52], [2.345, 0.42], [2.33, 0.3]);
-  // Extruded across the width, the edges rounded over `bevel` without growing the silhouette, then
-  // narrowed by height (width(y): 1 = full) so the sides curve rather than stand flat; smooth shading
-  // over the curves, crisp at the profile's corners.
-  const extrude = (pts, depth, bevel, size, width) => {
-    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))),
-      { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: size, bevelOffset: -size, bevelSegments: 6, curveSegments: 1 }).translate(0, 0, -depth / 2);
-    const a = g.getAttribute("position");
-    for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) * width(a.getY(i)));
-    return toCreasedNormals(g, 0.7);
-  };
-  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
-  // Body, with its mirrors on short arms at the base of the A-pillars.
-  // Fullest at the door handles, drawing in toward the sill and the shoulder.
-  const bodyWidth = (y) => 1 - 0.075 * Math.min(1, ((y - 0.62) / 0.5) ** 2);
-  const shell = mergeGeometries([extrude(side, W, T, 0.08, bodyWidth),
-    ...[-1, 1].flatMap((sg) => [new THREE.SphereGeometry(1, 12, 8).scale(0.09, 0.055, 0.075).translate(0.74, 1.0, sg * 0.98).toNonIndexed(), box(0.07, 0.03, 0.1, 0.79, 0.965, sg * 0.88)])]);
-  // The glasshouse leans in toward the roof.
-  const glass = extrude([[0.95, 0.9], [0.86, 0.95], [0.55, 1.1], [0.25, 1.26], [0.05, 1.36], [-0.15, 1.42], [-0.45, 1.443], [-0.85, 1.43],
-    [-1.15, 1.36], [-1.4, 1.2], [-1.55, 1.07], [-1.62, 1.0], [-1.62, 0.95]], 1.2, 0.2, 0.1, (y) => 1 - 0.5 * Math.max(0, y - 0.95));
-  // Black: tyres, the wheel wells seen past them, door seams and flush handles.
-  const tyre = new THREE.CylinderGeometry(R, R, 0.235, 32).rotateX(Math.PI / 2).toNonIndexed();
-  const well = new THREE.CylinderGeometry(0.42, 0.42, 0.04, 24).rotateX(Math.PI / 2).toNonIndexed();
-  const black = mergeGeometries([[XF, XR].flatMap((x) => [-1, 1].flatMap((sg) => [tyre.clone().translate(x, R, sg * 0.79), well.clone().translate(x, 0.33, sg * 0.58)])),
-    // Door seams, following the side's curve.
-    [[0.93, 0.565, 0.5], [-0.2, 0.565, 0.56], [-1.12, 0.78, 0.14]].flatMap(([x, y, h]) => [-1, 1].map((sg) => {
-      const g = new THREE.BoxGeometry(0.012, h, 0.006, 1, 8, 1).translate(x, y, sg * (Z + 0.002)).toNonIndexed(), a = g.getAttribute("position");
-      for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) * bodyWidth(a.getY(i)));
-      return g;
-    })),
-    [0.42, -0.68].flatMap((x) => [-1, 1].map((sg) => box(0.16, 0.025, 0.006, x, 0.62, sg * (Z + 0.002))))].flat());
-  // Lamps, in vertex colour: headlights swept round the front corners, a light bar across the tail.
-  const lamp = (geo, rgb) => { geo.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: geo.getAttribute("position").count }, () => rgb).flat(), 3)); return geo; };
-  const lights = mergeGeometries([...[-1, 1].map((sg) => lamp(new THREE.BoxGeometry(0.24, 0.035, 0.24).rotateY(sg * 0.35).translate(2.1, 0.64, sg * 0.66).toNonIndexed(), [1, 1, 1])),
-    lamp(box(0.08, 0.06, 1.62, -2.3, 0.97, 0), [1, 0.08, 0.04])]);
-  const rim = new THREE.CircleGeometry(0.235, 32);
-  return { R, shell, glass, black, lights, rim, rimBack: rim.clone().rotateY(Math.PI), wheels: [[XF, 1], [XF, -1], [XR, 1], [XR, -1]].map(([x, sg]) => [x, sg * 0.91]) };
+  return { parts, wheel: meta.wheel };
 }
 
 // The operator interface on the control station's screen, after the team's PyQt GUI: cream panels,
@@ -463,22 +410,34 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
   group.add(rings);
 
   // ---------- traffic: a steady stream through the tunnel ----------
-  const car = carGeometries();
+  const tesla = await loadTesla(base, fetchAs);
   const paints = [0xdcdcd8, 0x1f3a6e, 0x9e1b1f, 0x111214, 0x8c9096];   // pearl white, deep blue, red, black, silver
   // The cars carry their own reflections at full strength (main.js only adds a faint fill below ground).
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x07090c, metalness: 0.6, roughness: 0.05, envMap, envMapIntensity: 1.6 });
-  const blackMat = new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: 0.75, envMap, envMapIntensity: 0.3 });
-  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const rimMat = new THREE.MeshStandardMaterial({ map: rimTexture(), metalness: 0.5, roughness: 0.4, envMap, envMapIntensity: 1 });
-  const cars = paints.map((paint) => {
+  const finish = (o) => new THREE.MeshStandardMaterial({ envMap, ...o });
+  const finishes = {
+    trim: finish({ color: 0x0b0b0c, roughness: 0.45 }), tyre: finish({ color: 0x0d0d0e, roughness: 0.85, envMapIntensity: 0.4 }),
+    interior: finish({ color: 0x1b1b1d, roughness: 0.7, envMapIntensity: 0.5 }), chrome: finish({ color: 0x9a9da1, metalness: 1, roughness: 0.2 }),
+    lamp: finish({ color: 0xdfe3e8, roughness: 0.15, emissive: 0xf4f6ff, emissiveIntensity: 0.7 }), tail: finish({ color: 0x7a0806, roughness: 0.15, emissive: 0xff1408, emissiveIntensity: 1.1 }),
+    glass: finish({ color: 0x07090c, metalness: 0.2, roughness: 0.04, envMapIntensity: 1.5, transparent: true, opacity: 0.62, depthWrite: false }),
+  };
+  const rimMat = finish({ color: 0x9da1a6, metalness: 0.9, roughness: 0.28 });
+  // A soft shadow on the road under each car.
+  const shade = mergeGeometries([0.01, 0.014, 0.018].map((y) => new THREE.PlaneGeometry(5.6, 2.7).rotateX(-Math.PI / 2).translate(0, y, 0)));   // layered, to be dark enough
+  const shadeMat = new THREE.MeshBasicMaterial({ map: glowMap("rgba(0,0,0,1)"), color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false });
+  const cars = paints.map((color) => {
     const c = new THREE.Group();
-    c.add(new THREE.Mesh(car.shell, ledWash(new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 1 }), 0.2)),
-      new THREE.Mesh(car.glass, glassMat), new THREE.Mesh(car.black, blackMat), new THREE.Mesh(car.lights, lightMat));
-    c.userData.rims = car.wheels.map(([x, z]) => {
-      const r = new THREE.Mesh(z > 0 ? car.rim : car.rimBack, rimMat);
-      r.position.set(x, car.R, z);
-      c.add(r);
-      return r;
+    c.add(new THREE.Mesh(shade, shadeMat));
+    const paint = ledWash(new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 1 }), 0.2);
+    c.add(new THREE.Mesh(tesla.parts.paint, paint), ...Object.entries(finishes).map(([name, mat]) => new THREE.Mesh(tesla.parts[name], mat)));
+    // Wheels: a hub at each axle end, turned to face outward, with the rim rolling inside it.
+    const { front, rear, y, z } = tesla.wheel;
+    c.userData.rims = [[front, 1], [front, -1], [rear, 1], [rear, -1]].map(([x, side]) => {
+      const hub = new THREE.Group(), rim = new THREE.Mesh(tesla.parts.rim, rimMat);
+      hub.position.set(x, y, side * z);
+      hub.rotation.y = side > 0 ? 0 : Math.PI;
+      hub.add(rim);
+      c.add(hub);
+      return { rim, side };
     });
     c.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     c.rotation.y = Math.PI;   // facing down the road (-x)
@@ -704,7 +663,7 @@ export async function buildUnderground({ isMobile, base = "/", fetchAs, nextFram
       const d = t * 0.001 * SPEED;
       cars.forEach((c, i) => {
         c.position.set(TUNNEL.x1 - ((d + i * SPACING) % LANE), ROAD_Y, tz);
-        for (const r of c.userData.rims) r.rotation.z = -d / car.R;   // rolling: forward is +x in the car's frame
+        for (const { rim, side } of c.userData.rims) rim.rotation.z = -side * d / tesla.wheel.y;   // rolling toward +x in the car's frame
       });
       // The machine: head at x, the bore and pipe string behind it back to the launch side.
       const x = THREE.MathUtils.lerp(BORE.x0 + 20, BORE.end, drive);
